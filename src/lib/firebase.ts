@@ -20,6 +20,11 @@ import {
   onMessage,
   type Messaging,
 } from 'firebase/messaging';
+import {isNativeApp} from './apiClient';
+import {
+  clearNativeDeliveredNotifications,
+  obtainNativeFcmToken,
+} from './nativeNotifications';
 import {
   buildFcmDataNotification,
   isNotificationAddressedToOtherCustomer,
@@ -113,6 +118,57 @@ async function ensureMatchingPushSubscription(
   }
 }
 
+export async function saveCustomerFcmTokenToFirestore(params: {
+  customerId: number;
+  customerName: string;
+  phone10: string;
+  token: string;
+  platform: 'pwa' | 'android';
+}): Promise<boolean> {
+  const cleanPhone = normalizePhone10(params.phone10);
+  const cleanToken = params.token.trim();
+  if (cleanPhone.length !== 10 || !cleanToken) return false;
+
+  const now = Date.now();
+  const detailedDevice = await resolveDetailedDeviceInfo().catch(() => {
+    const fallback = getReadableDeviceInfo();
+    return {deviceModel: fallback, deviceInfo: fallback};
+  });
+  const tokenPayload = {
+    fcmToken: cleanToken,
+    token: cleanToken,
+    phone: cleanPhone,
+    customerId: params.customerId,
+    customerName: params.customerName,
+    deviceModel: detailedDevice.deviceModel,
+    deviceInfo: detailedDevice.deviceInfo,
+    platform: params.platform,
+    updatedAt: now,
+  };
+
+  try {
+    await Promise.all([
+      setDoc(doc(firestoreDb, 'customer_tokens', cleanPhone), tokenPayload, {
+        merge: true,
+      }),
+      setDoc(
+        doc(firestoreDb, 'customer_tokens', `+91${cleanPhone}`),
+        tokenPayload,
+        {merge: true}
+      ),
+    ]);
+  } catch {
+    return false;
+  }
+
+  // Best-effort fallback collection sync
+  void setDoc(doc(firestoreDb, 'users', cleanPhone), tokenPayload, {
+    merge: true,
+  }).catch(() => undefined);
+
+  return true;
+}
+
 export async function registerFirebaseFcmToken(params: {
   customerId: number;
   customerName: string;
@@ -124,6 +180,57 @@ export async function registerFirebaseFcmToken(params: {
       ok: false,
       status: 'error',
       message: 'मान्य 10 अंकों का मोबाइल नंबर नहीं मिला।',
+    };
+  }
+
+  if (isNativeApp()) {
+    const nativeRes = await obtainNativeFcmToken();
+    if (!nativeRes.ok || !nativeRes.token) {
+      if (nativeRes.reason === 'denied') {
+        return {
+          ok: false,
+          status: 'denied',
+          message: 'पहले नोटिफिकेशन अनुमति (Allow) दें।',
+        };
+      }
+      if (nativeRes.reason === 'disabled') {
+        return {
+          ok: false,
+          status: 'unsupported',
+          message:
+            'ऐप के अंदर व फोन अलर्ट चालू हैं। बैकग्राउंड पुश सेटअप पूर्ण होने पर ऐप बंद रहने पर भी सूचना मिलेगी।',
+        };
+      }
+      return {
+        ok: false,
+        status: 'error',
+        message:
+          'सूचना सेवा से जुड़ने में अस्थायी समस्या आई — ऐप के अंदर लाइव अलर्ट चालू हैं।',
+      };
+    }
+
+    const saved = await saveCustomerFcmTokenToFirestore({
+      customerId: params.customerId,
+      customerName: params.customerName,
+      phone10: cleanPhone,
+      token: nativeRes.token,
+      platform: 'android',
+    });
+
+    if (!saved) {
+      return {
+        ok: false,
+        status: 'error',
+        message:
+          'सूचना सेवा से जुड़ने में अस्थायी समस्या आई — ऐप के अंदर लाइव अलर्ट चालू हैं।',
+      };
+    }
+
+    return {
+      ok: true,
+      status: 'subscribed',
+      token: nativeRes.token,
+      message: 'बैकग्राउंड पुश सक्रिय है — ऐप बंद रहने पर भी नोटिफिकेशन आएगा।',
     };
   }
 
@@ -238,35 +345,15 @@ export async function registerFirebaseFcmToken(params: {
       };
     }
 
-    const now = Date.now();
-    const detailedDevice = await resolveDetailedDeviceInfo().catch(() => {
-      const fallback = getReadableDeviceInfo();
-      return {deviceModel: fallback, deviceInfo: fallback};
-    });
-    const tokenPayload = {
-      fcmToken: token,
-      token,
-      phone: cleanPhone,
+    const saved = await saveCustomerFcmTokenToFirestore({
       customerId: params.customerId,
       customerName: params.customerName,
-      deviceModel: detailedDevice.deviceModel,
-      deviceInfo: detailedDevice.deviceInfo,
+      phone10: cleanPhone,
+      token,
       platform: 'pwa',
-      updatedAt: now,
-    };
+    });
 
-    try {
-      await Promise.all([
-        setDoc(doc(firestoreDb, 'customer_tokens', cleanPhone), tokenPayload, {
-          merge: true,
-        }),
-        setDoc(
-          doc(firestoreDb, 'customer_tokens', `+91${cleanPhone}`),
-          tokenPayload,
-          {merge: true}
-        ),
-      ]);
-    } catch {
+    if (!saved) {
       return {
         ok: false,
         status: 'error',
@@ -274,11 +361,6 @@ export async function registerFirebaseFcmToken(params: {
           'सूचना सेवा से जुड़ने में अस्थायी समस्या आई — ऐप के अंदर लाइव अलर्ट चालू हैं। कृपया थोड़ी देर बाद "सिंक करें" दबाएं।',
       };
     }
-
-    // Best-effort fallback collection sync
-    void setDoc(doc(firestoreDb, 'users', cleanPhone), tokenPayload, {
-      merge: true,
-    }).catch(() => undefined);
 
     return {
       ok: true,
@@ -306,13 +388,17 @@ export async function registerFirebaseFcmToken(params: {
 
 export async function clearFirebaseFcmToken(phone10?: string): Promise<void> {
   const cleanPhone = normalizePhone10(phone10);
-  try {
-    const messaging = await getFirebaseMessagingInstance();
-    if (messaging) {
-      await deleteToken(messaging).catch(() => undefined);
+  if (isNativeApp()) {
+    await clearNativeDeliveredNotifications();
+  } else {
+    try {
+      const messaging = await getFirebaseMessagingInstance();
+      if (messaging) {
+        await deleteToken(messaging).catch(() => undefined);
+      }
+    } catch {
+      // ignore
     }
-  } catch {
-    // ignore
   }
 
   if (cleanPhone.length === 10) {
@@ -566,6 +652,7 @@ export async function subscribeForegroundFcm(
   onItem: (item: AppNotificationItem) => void,
   scope?: CustomerNotificationScope
 ): Promise<Unsubscribe | null> {
+  if (isNativeApp()) return null;
   const messaging = await getFirebaseMessagingInstance();
   if (!messaging) return null;
 

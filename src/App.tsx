@@ -50,6 +50,11 @@ import {hydrateNativeSessionToken, isNativeApp} from './lib/apiClient';
 import {clearFirebaseFcmToken} from './lib/firebase';
 import {hapticMedium, hapticTap} from './lib/haptics';
 import {exitNativeApp, registerNativeAppLifecycle} from './lib/nativeAndroid';
+import {
+  consumePendingNativeNotificationAction,
+  NATIVE_NOTIFICATION_ACTION_EVENT,
+  type NativeNotificationActionDetail,
+} from './lib/nativeNotifications';
 import type {AppNotificationItem} from './lib/notifications';
 import {unsubscribeFromWebPush} from './lib/webPush';
 import {
@@ -1663,15 +1668,40 @@ export default function App() {
       }
     };
 
+    const onNativeNotifAction = (event: Event) => {
+      const detail = (event as CustomEvent<NativeNotificationActionDetail>)
+        .detail;
+      if (detail) {
+        consumePendingNativeNotificationAction();
+        handleDeepUrl(detail.url || '/', detail.fcmData);
+      }
+    };
+
+    const pendingNativeAction = consumePendingNativeNotificationAction();
+    if (pendingNativeAction) {
+      handleDeepUrl(
+        pendingNativeAction.url || '/',
+        pendingNativeAction.fcmData
+      );
+    }
+
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       navigator.serviceWorker.addEventListener('message', onSwMessage);
     }
     window.addEventListener('hashchange', onHashChange);
+    window.addEventListener(
+      NATIVE_NOTIFICATION_ACTION_EVENT,
+      onNativeNotifAction
+    );
     return () => {
       if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         navigator.serviceWorker.removeEventListener('message', onSwMessage);
       }
       window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener(
+        NATIVE_NOTIFICATION_ACTION_EVENT,
+        onNativeNotifAction
+      );
     };
   }, [isLoggedIn, findAndOpenProductTarget, navigateToCatalog, navigateToLedger]);
 

@@ -11,6 +11,8 @@ coverage/
 /keystore-backup/
 *.jks
 *.keystore
+google-services.json
+.tmp-google-services.json
 
 
 

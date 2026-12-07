@@ -40,6 +40,8 @@ if (fs.existsSync(manifestPath)) {
     'android.permission.ACCESS_COARSE_LOCATION',
     'android.permission.ACCESS_FINE_LOCATION',
     'android.permission.POST_NOTIFICATIONS',
+    'android.permission.VIBRATE',
+    'android.permission.WAKE_LOCK',
   ];
 
   const missingPermTags = requiredPermissions
@@ -87,6 +89,22 @@ if (fs.existsSync(manifestPath)) {
     </queries>
 `;
     manifest = manifest.replace('</manifest>', `${queriesBlock}</manifest>`);
+  }
+
+  // Configure Firebase Messaging default notification channel, icon, and accent color
+  if (!manifest.includes('com.google.firebase.messaging.default_notification_channel_id')) {
+    const fcmMetaBlock = `
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="shree_bartan_alerts" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_sbb" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/colorPrimary" />
+    </application>`;
+    manifest = manifest.replace('</application>', fcmMetaBlock);
   }
 
   fs.writeFileSync(manifestPath, manifest, 'utf-8');
@@ -179,7 +197,23 @@ const stylesXml = `<?xml version="1.0" encoding="utf-8"?>
 </resources>
 `;
 fs.writeFileSync(stylesPath, stylesXml, 'utf-8');
-console.log('Updated res/values/colors.xml, ic_launcher_background.xml, and styles.xml');
+
+// Monochrome white notification status-bar icon (Android 12-15 compliant)
+const drawableDir = path.join(androidDir, 'app', 'src', 'main', 'res', 'drawable');
+fs.mkdirSync(drawableDir, {recursive: true});
+const notifIconXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.9,2 2,2zM18,16v-5c0,-3.07 -1.63,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.64,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z" />
+</vector>
+`;
+fs.writeFileSync(path.join(drawableDir, 'ic_stat_sbb.xml'), notifIconXml, 'utf-8');
+console.log('Updated res/values/colors.xml, ic_launcher_background.xml, styles.xml, and drawable/ic_stat_sbb.xml');
 
 // 4. Prepare source icon/splash PNGs in assets/ for @capacitor/assets generation
 // Use single icon.png (avoid unpaired icon-foreground.png without icon-background.png)

@@ -70,9 +70,41 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
+      - name: Prepare Firebase Android Config (google-services.json)
+        id: fcm
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          export RAW_CFG="${GOOGLE_SERVICES_JSON:-$GOOGLE_SERVICES_JSON_BASE64}"
+          if [ -n "$RAW_CFG" ]; then
+            node -e '
+              const fs = require("node:fs");
+              const input = (process.env.RAW_CFG || "").trim();
+              let jsonText = input;
+              if (!input.startsWith("{")) {
+                jsonText = Buffer.from(input.replace(/\s+/g, ""), "base64").toString("utf8");
+              }
+              const parsed = JSON.parse(jsonText);
+              const clients = Array.isArray(parsed.client) ? parsed.client : [];
+              const hasPkg = clients.some((c) => c?.client_info?.android_client_info?.package_name === "com.shreebartan.ranjhi.app");
+              if (!hasPkg) {
+                console.error("::error::google-services.json does not contain package name com.shreebartan.ranjhi.app. Please add Android app com.shreebartan.ranjhi.app in Firebase Console and paste its google-services.json into secret GOOGLE_SERVICES_JSON.");
+                process.exit(1);
+              }
+              fs.writeFileSync(process.env.GITHUB_WORKSPACE + "/.tmp-google-services.json", JSON.stringify(parsed, null, 2), "utf8");
+              console.log("Verified google-services.json for com.shreebartan.ranjhi.app");
+            '
+            echo "native_fcm_enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::GOOGLE_SERVICES_JSON secret not set yet. Building with Local Notifications enabled; add GOOGLE_SERVICES_JSON to enable closed-app background push."
+            echo "native_fcm_enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build web bundle for Android APK
         env:
           VITE_API_BASE_URL: ${{ steps.cfg.outputs.api_url }}
+          VITE_NATIVE_FCM_ENABLED: ${{ steps.fcm.outputs.native_fcm_enabled }}
         run: npm run build
 
       - name: Create & configure Capacitor Android project
@@ -82,6 +114,10 @@ jobs:
         run: |
           rm -rf android assets
           npx cap add android
+          if [ -f "$GITHUB_WORKSPACE/.tmp-google-services.json" ]; then
+            mv "$GITHUB_WORKSPACE/.tmp-google-services.json" android/app/google-services.json
+            echo "Installed android/app/google-services.json for native Firebase Push Notifications."
+          fi
           node scripts/configure-android-project.mjs
           npx --yes @capacitor/assets generate --android --iconBackgroundColor '#550A1F' --splashBackgroundColor '#550A1F' || true
           node scripts/configure-android-project.mjs

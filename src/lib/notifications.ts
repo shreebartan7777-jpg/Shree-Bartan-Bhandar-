@@ -1,4 +1,6 @@
 import type {Product, ShopProfile, Transaction} from '../types/database';
+import {isNativeApp} from './apiClient';
+import {showNativeLocalNotification} from './nativeNotifications';
 import {formatINR, getProductPricing} from './utils';
 
 export interface AppNotificationItem {
@@ -627,6 +629,16 @@ export async function dispatchSystemNotification(
   imageUrl?: string,
   notifData?: {url?: string; fcmData?: Record<string, unknown>}
 ): Promise<boolean> {
+  if (isNativeApp()) {
+    return showNativeLocalNotification({
+      title,
+      body,
+      tag,
+      url: notifData?.url,
+      fcmData: notifData?.fcmData,
+    });
+  }
+
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return false;
   }

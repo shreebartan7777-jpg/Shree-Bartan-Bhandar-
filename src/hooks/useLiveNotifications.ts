@@ -1,9 +1,19 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {isNativeApp} from '../lib/apiClient';
 import {
   registerFirebaseFcmToken,
+  saveCustomerFcmTokenToFirestore,
   subscribeFirestoreNotifications,
   subscribeForegroundFcm,
 } from '../lib/firebase';
+import {
+  checkNativeNotificationPermission,
+  ensureNativeNotificationChannel,
+  ensureNativeNotificationListeners,
+  requestNativeNotificationPermission,
+  subscribeNativeFcmTokenUpdates,
+  subscribeNativeForegroundPush,
+} from '../lib/nativeNotifications';
 import {
   addDismissedNotificationItems,
   buildFcmDataNotification,
@@ -94,11 +104,13 @@ export function useLiveNotifications({
   onCustomerPhoneMismatch,
   onSessionExpired,
 }: UseLiveNotificationsParams) {
+  const nativeApp = isNativeApp();
   const supported =
-    typeof window !== 'undefined' && 'Notification' in window;
-  const [permission, setPermission] = useState<NotificationPermission>(
-    supported ? Notification.permission : 'denied'
-  );
+    nativeApp || (typeof window !== 'undefined' && 'Notification' in window);
+  const [permission, setPermission] = useState<NotificationPermission>(() => {
+    if (nativeApp) return 'default';
+    return supported ? Notification.permission : 'denied';
+  });
   const [pushStatus, setPushStatus] = useState<PushRegistrationStatus>('idle');
   const [pushMessage, setPushMessage] = useState<string>('');
   const [notifications, setNotifications] = useState<AppNotificationItem[]>([]);
@@ -143,6 +155,44 @@ export function useLiveNotifications({
     setPushStatus(res.status);
     setPushMessage(res.message || '');
   }, [activePhone10, customerId, customerName]);
+
+  // Sync real Android notification permission state on native APK mount & auto-prompt once after login
+  useEffect(() => {
+    if (!nativeApp) return;
+    ensureNativeNotificationListeners();
+    void ensureNativeNotificationChannel();
+
+    let cancelled = false;
+    void checkNativeNotificationPermission().then(async (perm) => {
+      if (cancelled) return;
+      setPermission(perm);
+
+      if (perm === 'default' && customerId) {
+        const promptedKey = 'sbb_native_notif_prompted_v1';
+        let alreadyPrompted = false;
+        try {
+          alreadyPrompted = localStorage.getItem(promptedKey) === '1';
+        } catch {
+          alreadyPrompted = false;
+        }
+        if (!alreadyPrompted) {
+          try {
+            localStorage.setItem(promptedKey, '1');
+          } catch {
+            // ignore
+          }
+          const askedPerm = await requestNativeNotificationPermission();
+          if (!cancelled) {
+            setPermission(askedPerm);
+          }
+        }
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [nativeApp, customerId]);
 
   // Auto-subscribe to Background FCM Push whenever customer is logged in & permission is granted
   useEffect(() => {
@@ -351,7 +401,11 @@ export function useLiveNotifications({
           );
         };
 
-        if (pushStatusRef.current === 'subscribed' && item.kind !== 'system') {
+        if (
+          !nativeApp &&
+          pushStatusRef.current === 'subscribed' &&
+          item.kind !== 'system'
+        ) {
           const timerId = window.setTimeout(() => {
             pendingOsTimersRef.current.delete(timerId);
             fireOsNotificationOnce();
@@ -362,7 +416,7 @@ export function useLiveNotifications({
         }
       }
     },
-    [customerId, customerName]
+    [customerId, customerName, nativeApp]
   );
 
   const checkForNewEntries = useCallback(async () => {
@@ -463,6 +517,12 @@ export function useLiveNotifications({
     }, POLL_INTERVAL_MS);
 
     const syncPermissionState = () => {
+      if (nativeApp) {
+        void checkNativeNotificationPermission().then((perm) => {
+          setPermission((prev) => (prev !== perm ? perm : prev));
+        });
+        return;
+      }
       if (supported && Notification.permission !== permission) {
         setPermission(Notification.permission);
       }
@@ -472,7 +532,14 @@ export function useLiveNotifications({
       if (document.visibilityState === 'visible') {
         syncPermissionState();
         void checkForNewEntries();
-        if (
+        if (nativeApp) {
+          if (
+            permission === 'granted' &&
+            Date.now() - lastFcmSyncRef.current > 5 * 60 * 1000
+          ) {
+            void syncWebPush();
+          }
+        } else if (
           supported &&
           Notification.permission === 'granted' &&
           Date.now() - lastFcmSyncRef.current > 5 * 60 * 1000
@@ -494,7 +561,14 @@ export function useLiveNotifications({
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('focus', handleFocus);
     };
-  }, [customerId, checkForNewEntries, permission, supported, syncWebPush]);
+  }, [
+    customerId,
+    checkForNewEntries,
+    nativeApp,
+    permission,
+    supported,
+    syncWebPush,
+  ]);
 
   // Layer 3: Firebase Firestore real-time inbox + Foreground FCM + SW push relay
   useEffect(() => {
@@ -604,7 +678,48 @@ export function useLiveNotifications({
       }
     };
 
-    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+    let unsubNativePush: (() => void) | null = null;
+    let unsubNativeToken: (() => void) | null = null;
+    if (nativeApp) {
+      unsubNativePush = subscribeNativeForegroundPush((payload) => {
+        if (!active) return;
+        const item = buildFcmDataNotification({
+          id: `nfcm-${payload.id}`,
+          data: payload.data,
+          title: payload.title,
+          body: payload.body,
+          createdAt: payload.data.timestamp || Date.now(),
+        });
+        if (item.kind === 'product' && !catalogEnabled) return;
+        if (isNotificationAddressedToOtherCustomer(item, customerName)) return;
+        pushNotification(item);
+        void checkForNewEntries();
+      });
+
+      unsubNativeToken = subscribeNativeFcmTokenUpdates((freshToken) => {
+        if (!active || !customerId || !activePhone10) return;
+        void saveCustomerFcmTokenToFirestore({
+          customerId,
+          customerName,
+          phone10: activePhone10,
+          token: freshToken,
+          platform: 'android',
+        }).then((ok) => {
+          if (ok && active) {
+            setPushStatus('subscribed');
+            setPushMessage(
+              'बैकग्राउंड पुश सक्रिय है — ऐप बंद रहने पर भी नोटिफिकेशन आएगा।'
+            );
+          }
+        });
+      });
+    }
+
+    if (
+      !nativeApp &&
+      typeof navigator !== 'undefined' &&
+      'serviceWorker' in navigator
+    ) {
       navigator.serviceWorker.addEventListener('message', handleSwMessage);
     }
 
@@ -612,7 +727,13 @@ export function useLiveNotifications({
       active = false;
       unsubFirestore();
       unsubFcm?.();
-      if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      unsubNativePush?.();
+      unsubNativeToken?.();
+      if (
+        !nativeApp &&
+        typeof navigator !== 'undefined' &&
+        'serviceWorker' in navigator
+      ) {
         navigator.serviceWorker.removeEventListener('message', handleSwMessage);
       }
     };
@@ -622,13 +743,16 @@ export function useLiveNotifications({
     checkForNewEntries,
     customerId,
     customerName,
+    nativeApp,
     pushNotification,
   ]);
 
   const requestPermission = useCallback(async (): Promise<boolean> => {
     if (!supported) return false;
     try {
-      const result = await Notification.requestPermission();
+      const result = nativeApp
+        ? await requestNativeNotificationPermission()
+        : await Notification.requestPermission();
       setPermission(result);
       if (result === 'granted') {
         playNotificationChime();
@@ -644,7 +768,7 @@ export function useLiveNotifications({
     } catch {
       return false;
     }
-  }, [supported, syncWebPush]);
+  }, [nativeApp, supported, syncWebPush]);
 
   const sendTestNotification = useCallback(async () => {
     const testItem: AppNotificationItem = {
