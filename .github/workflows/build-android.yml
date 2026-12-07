@@ -80,10 +80,11 @@ jobs:
           ANDROID_VERSION_NAME: ${{ steps.cfg.outputs.version_name }}
           ANDROID_VERSION_CODE: ${{ steps.cfg.outputs.version_code }}
         run: |
-          rm -rf android
+          rm -rf android assets
           npx cap add android
           node scripts/configure-android-project.mjs
           npx --yes @capacitor/assets generate --android --iconBackgroundColor '#550A1F' --splashBackgroundColor '#550A1F' || true
+          node scripts/configure-android-project.mjs
           npx cap sync android
 
       - name: Prepare Android Release Keystore

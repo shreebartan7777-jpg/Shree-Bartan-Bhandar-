@@ -157,21 +157,42 @@ fs.writeFileSync(icBgPath, icBgXml, 'utf-8');
 console.log('Updated res/values/colors.xml and ic_launcher_background.xml');
 
 // 4. Prepare source icon/splash PNGs in assets/ for @capacitor/assets generation
+// Use single icon.png (avoid unpaired icon-foreground.png without icon-background.png)
 const assetsDir = path.join(rootDir, 'assets');
 fs.mkdirSync(assetsDir, {recursive: true});
 
 const icon512 = path.join(rootDir, 'public', 'sbb-icon-512.png');
-const maskable512 = path.join(rootDir, 'public', 'sbb-icon-maskable-512.png');
 
 if (fs.existsSync(icon512)) {
-  fs.copyFileSync(icon512, path.join(assetsDir, 'icon-only.png'));
+  fs.copyFileSync(icon512, path.join(assetsDir, 'icon.png'));
   fs.copyFileSync(icon512, path.join(assetsDir, 'splash.png'));
   fs.copyFileSync(icon512, path.join(assetsDir, 'splash-dark.png'));
 }
-if (fs.existsSync(maskable512)) {
-  fs.copyFileSync(maskable512, path.join(assetsDir, 'icon-foreground.png'));
-} else if (fs.existsSync(icon512)) {
-  fs.copyFileSync(icon512, path.join(assetsDir, 'icon-foreground.png'));
+
+// 5. Post-assets safeguard: ensure adaptive icon XML never references a missing @mipmap/ic_launcher_background
+const resDir = path.join(androidDir, 'app', 'src', 'main', 'res');
+const hasMipmapBg = fs.existsSync(
+  path.join(resDir, 'mipmap-mdpi', 'ic_launcher_background.png')
+);
+const anyDpiDir = path.join(resDir, 'mipmap-anydpi-v26');
+if (!hasMipmapBg && fs.existsSync(anyDpiDir)) {
+  for (const xmlName of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
+    const xmlPath = path.join(anyDpiDir, xmlName);
+    if (fs.existsSync(xmlPath)) {
+      const xml = fs.readFileSync(xmlPath, 'utf-8');
+      if (xml.includes('@mipmap/ic_launcher_background')) {
+        fs.writeFileSync(
+          xmlPath,
+          xml.replace(
+            /@mipmap\/ic_launcher_background/g,
+            '@color/ic_launcher_background'
+          ),
+          'utf-8'
+        );
+        console.log(`Fixed ${xmlName} background reference to @color/ic_launcher_background`);
+      }
+    }
+  }
 }
 
 console.log('Prepared Capacitor Android assets cleanly.');
