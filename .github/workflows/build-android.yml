@@ -54,7 +54,7 @@ jobs:
           INPUT_VERSION_CODE: ${{ github.event.inputs.version_code }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
-          API_URL="${SECRET_API_URL:-https://ais-pre-zl4ez4sf3erdnec3dvzuqr-103401372495.asia-southeast1.run.app}"
+          API_URL="${SECRET_API_URL:-https://shreebartanranjhi.cloud.run}"
           API_URL="${API_URL%/}"
           VER_NAME="${INPUT_VERSION_NAME:-1.0.0}"
           if [[ "$INPUT_VERSION_CODE" =~ ^[0-9]+$ ]] && [ "$INPUT_VERSION_CODE" -gt 0 ]; then

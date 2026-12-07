@@ -2,8 +2,7 @@ import {Capacitor} from '@capacitor/core';
 import {Preferences} from '@capacitor/preferences';
 
 const NATIVE_SESSION_PREF_KEY = 'sbb_native_session_v1';
-const DEFAULT_CLOUD_RUN_ORIGIN =
-  'https://ais-pre-zl4ez4sf3erdnec3dvzuqr-103401372495.asia-southeast1.run.app';
+const DEFAULT_CLOUD_RUN_ORIGIN = 'https://shreebartanranjhi.cloud.run';
 
 let nativeSessionTokenMemory: string | null = null;
 let nativeHydrationPromise: Promise<void> | null = null;
