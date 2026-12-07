@@ -138,17 +138,23 @@ if (fs.existsSync(appGradlePath)) {
 // 3. Set brand maroon colors for Android splash & system bars to prevent white launch flash
 const valuesDir = path.join(androidDir, 'app', 'src', 'main', 'res', 'values');
 const colorsPath = path.join(valuesDir, 'colors.xml');
+const icBgPath = path.join(valuesDir, 'ic_launcher_background.xml');
 fs.mkdirSync(valuesDir, {recursive: true});
 const colorsXml = `<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="colorPrimary">#6B1426</color>
     <color name="colorPrimaryDark">#550A1F</color>
     <color name="colorAccent">#D97706</color>
-    <color name="ic_launcher_background">#550A1F</color>
 </resources>
 `;
 fs.writeFileSync(colorsPath, colorsXml, 'utf-8');
-console.log('Updated res/values/colors.xml');
+const icBgXml = `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#550A1F</color>
+</resources>
+`;
+fs.writeFileSync(icBgPath, icBgXml, 'utf-8');
+console.log('Updated res/values/colors.xml and ic_launcher_background.xml');
 
 // 4. Prepare source icon/splash PNGs in assets/ for @capacitor/assets generation
 const assetsDir = path.join(rootDir, 'assets');
