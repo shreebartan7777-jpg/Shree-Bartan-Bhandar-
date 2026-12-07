@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="sbbBg" cx="50%" cy="45%" r="60%">
+      <stop offset="0%" stop-color="#6B1426"/>
+      <stop offset="100%" stop-color="#4A0818"/>
+    </radialGradient>
+    <linearGradient id="sbbGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FCE39C"/>
+      <stop offset="50%" stop-color="#E5A93C"/>
+      <stop offset="100%" stop-color="#B9781A"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#sbbBg)"/>
+  <circle cx="256" cy="256" r="214" stroke="url(#sbbGold)" stroke-width="10"/>
+  <circle cx="256" cy="256" r="192" stroke="url(#sbbGold)" stroke-opacity="0.55" stroke-width="3" stroke-dasharray="10 8"/>
+  <text
+    x="256"
+    y="302"
+    text-anchor="middle"
+    fill="url(#sbbGold)"
+    font-family="'Tiro Devanagari Hindi', 'Noto Sans Devanagari', serif"
+    font-size="220"
+    font-weight="700"
+  >श्री</text>
+  <path d="M168 372 Q256 392 344 372" stroke="url(#sbbGold)" stroke-width="5" stroke-linecap="round" stroke-opacity="0.85"/>
+</svg>

@@ -1,0 +1,11 @@
+{
+  "name": "Remix श्री बर्तन भंडार — खाता बही व कैटलॉग",
+  "description": "श्री बर्तन भंडार (रांझी, जबलपुर) — डिजिटल खाता बही, लेन-देन स्टेटमेंट, UPI भुगतान एवं बर्तन कैटलॉग PWA ऐप",
+  "requestFramePermissions": [
+    "geolocation",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

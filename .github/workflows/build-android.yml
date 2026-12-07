@@ -1,0 +1,154 @@
+name: Build Android APK & AAB (Indus Appstore)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'App Version Name (example: 1.0.0, 1.0.1)'
+        required: true
+        default: '1.0.0'
+        type: string
+      version_code:
+        description: 'App Version Code (leave blank to auto-increment each build)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    name: Build Signed Android APK & AAB
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Validate signing secret
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_PASSWORD" ] || [ ${#KEYSTORE_PASSWORD} -lt 6 ]; then
+            echo "::error::Missing or short KEYSTORE_PASSWORD secret. Go to GitHub Repo -> Settings -> Secrets and variables -> Actions -> New repository secret -> Name: KEYSTORE_PASSWORD (at least 6 characters)."
+            exit 1
+          fi
+
+      - name: Resolve build configuration
+        id: cfg
+        env:
+          SECRET_API_URL: ${{ secrets.API_BASE_URL }}
+          INPUT_VERSION_NAME: ${{ github.event.inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ github.event.inputs.version_code }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          API_URL="${SECRET_API_URL:-https://ais-pre-zl4ez4sf3erdnec3dvzuqr-103401372495.asia-southeast1.run.app}"
+          API_URL="${API_URL%/}"
+          VER_NAME="${INPUT_VERSION_NAME:-1.0.0}"
+          if [[ "$INPUT_VERSION_CODE" =~ ^[0-9]+$ ]] && [ "$INPUT_VERSION_CODE" -gt 0 ]; then
+            VER_CODE="$INPUT_VERSION_CODE"
+          else
+            VER_CODE="$RUN_NUMBER"
+          fi
+          echo "api_url=$API_URL" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VER_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VER_CODE" >> "$GITHUB_OUTPUT"
+          echo "Building versionName=$VER_NAME versionCode=$VER_CODE"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build web bundle for Android APK
+        env:
+          VITE_API_BASE_URL: ${{ steps.cfg.outputs.api_url }}
+        run: npm run build
+
+      - name: Create & configure Capacitor Android project
+        env:
+          ANDROID_VERSION_NAME: ${{ steps.cfg.outputs.version_name }}
+          ANDROID_VERSION_CODE: ${{ steps.cfg.outputs.version_code }}
+        run: |
+          rm -rf android
+          npx cap add android
+          node scripts/configure-android-project.mjs
+          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#550A1F' --splashBackgroundColor '#550A1F' || true
+          npx cap sync android
+
+      - name: Prepare Android Release Keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SBB_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SBB_KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SBB_KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'shreebartan' }}
+        run: |
+          KEYSTORE_PATH="$GITHUB_WORKSPACE/android/app/sbb-release-key.jks"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Using existing KEYSTORE_BASE64 from GitHub Secrets."
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > "$KEYSTORE_PATH"
+            echo "generated_new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "First-time build: generating a new 27-year Android release keystore."
+            keytool -genkeypair -noprompt \
+              -keystore "$KEYSTORE_PATH" \
+              -alias "$SBB_KEY_ALIAS" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass:env SBB_KEYSTORE_PASSWORD \
+              -keypass:env SBB_KEY_PASSWORD \
+              -dname "CN=Shree Bartan Bhandar, OU=Retail, O=Shree Bartan Bhandar, L=Jabalpur, ST=Madhya Pradesh, C=IN"
+            mkdir -p "$GITHUB_WORKSPACE/keystore-backup"
+            cp "$KEYSTORE_PATH" "$GITHUB_WORKSPACE/keystore-backup/sbb-release-key.jks"
+            base64 -w 0 "$KEYSTORE_PATH" > "$GITHUB_WORKSPACE/keystore-backup/KEYSTORE_BASE64.txt"
+            echo "generated_new=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "keystore_path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Build Signed Release APK & AAB
+        working-directory: android
+        env:
+          SBB_KEYSTORE_FILE: ${{ steps.keystore.outputs.keystore_path }}
+          SBB_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SBB_KEY_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SBB_KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'shreebartan' }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease bundleRelease --no-daemon
+
+      - name: Collect signed release artifacts
+        env:
+          VER_NAME: ${{ steps.cfg.outputs.version_name }}
+          VER_CODE: ${{ steps.cfg.outputs.version_code }}
+        run: |
+          mkdir -p release-outputs
+          cp android/app/build/outputs/apk/release/app-release.apk "release-outputs/shree-bartan-v${VER_NAME}-b${VER_CODE}-release.apk"
+          cp android/app/build/outputs/bundle/release/app-release.aab "release-outputs/shree-bartan-v${VER_NAME}-b${VER_CODE}-release.aab"
+          ls -lh release-outputs
+
+      - name: Upload Signed APK & AAB (Download to Phone)
+        uses: actions/upload-artifact@v4
+        with:
+          name: shree-bartan-android-v${{ steps.cfg.outputs.version_name }}-b${{ steps.cfg.outputs.version_code }}
+          path: release-outputs/*
+          retention-days: 30
+
+      - name: Upload First-Time Keystore Backup (Save Safely Once)
+        if: steps.keystore.outputs.generated_new == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: keystore-backup-SAVE-SAFELY
+          path: keystore-backup/*
+          retention-days: 7

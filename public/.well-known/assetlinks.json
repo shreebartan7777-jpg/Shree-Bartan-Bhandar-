@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "run.cloud.shreebartanranjhi.twa",
+      "sha256_cert_fingerprints": [
+        "E7:AF:3A:F8:FC:2C:D2:01:3B:9A:11:67:4E:CC:76:63:B6:0F:46:D1:AA:D0:5C:3F:1E:1B:BF:12:4C:14:C5:57"
+      ]
+    }
+  }
+]

@@ -1,0 +1,171 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDir = path.resolve(__dirname, '..');
+const androidDir = path.join(rootDir, 'android');
+
+if (!fs.existsSync(androidDir)) {
+  console.error('Error: android/ directory not found. Run "npx cap add android" first.');
+  process.exit(1);
+}
+
+const rawVersionCode = String(process.env.ANDROID_VERSION_CODE || '1').trim();
+const versionCode = /^\d+$/.test(rawVersionCode) && Number(rawVersionCode) > 0
+  ? Number(rawVersionCode)
+  : 1;
+
+const rawVersionName = String(process.env.ANDROID_VERSION_NAME || '1.0.0').trim();
+const versionName = /^[0-9A-Za-z._-]{1,32}$/.test(rawVersionName)
+  ? rawVersionName
+  : '1.0.0';
+
+// 1. Patch AndroidManifest.xml with required permissions, HTTPS-only traffic, and Android 11+ <queries>
+const manifestPath = path.join(
+  androidDir,
+  'app',
+  'src',
+  'main',
+  'AndroidManifest.xml'
+);
+
+if (fs.existsSync(manifestPath)) {
+  let manifest = fs.readFileSync(manifestPath, 'utf-8');
+
+  const requiredPermissions = [
+    'android.permission.INTERNET',
+    'android.permission.ACCESS_NETWORK_STATE',
+    'android.permission.ACCESS_COARSE_LOCATION',
+    'android.permission.ACCESS_FINE_LOCATION',
+    'android.permission.POST_NOTIFICATIONS',
+  ];
+
+  const missingPermTags = requiredPermissions
+    .filter((perm) => !manifest.includes(perm))
+    .map((perm) => `    <uses-permission android:name="${perm}" />`);
+
+  if (missingPermTags.length > 0) {
+    manifest = manifest.replace(
+      '</manifest>',
+      `${missingPermTags.join('\n')}\n</manifest>`
+    );
+  }
+
+  // Enforce strict HTTPS traffic (no cleartext HTTP)
+  if (!manifest.includes('android:usesCleartextTraffic')) {
+    manifest = manifest.replace(
+      '<application',
+      '<application\n        android:usesCleartextTraffic="false"'
+    );
+  } else {
+    manifest = manifest.replace(
+      /android:usesCleartextTraffic="(?:true|false)"/,
+      'android:usesCleartextTraffic="false"'
+    );
+  }
+
+  // Allow Android 11+ external intents for WhatsApp (https://wa.me), Phone dialer (tel:), and Mail
+  if (!manifest.includes('<queries>')) {
+    const queriesBlock = `
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="tel" />
+        </intent>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+    </queries>
+`;
+    manifest = manifest.replace('</manifest>', `${queriesBlock}</manifest>`);
+  }
+
+  fs.writeFileSync(manifestPath, manifest, 'utf-8');
+  console.log('Updated AndroidManifest.xml');
+}
+
+// 2. Patch android/app/build.gradle with versionCode, versionName, and env-based release signingConfig
+const appGradlePath = path.join(androidDir, 'app', 'build.gradle');
+if (fs.existsSync(appGradlePath)) {
+  let gradle = fs.readFileSync(appGradlePath, 'utf-8');
+
+  gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
+  gradle = gradle.replace(
+    /versionName\s+"[^"]*"/,
+    `versionName "${versionName}"`
+  );
+
+  if (!gradle.includes('signingConfigs {')) {
+    const signingBlock = `    signingConfigs {
+        release {
+            def ksFile = System.getenv("SBB_KEYSTORE_FILE")
+            if (ksFile != null && !ksFile.trim().isEmpty()) {
+                storeFile file(ksFile)
+                storePassword System.getenv("SBB_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("SBB_KEY_ALIAS") ?: "shreebartan"
+                keyPassword System.getenv("SBB_KEY_PASSWORD") ?: System.getenv("SBB_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {`;
+
+    gradle = gradle.replace('    buildTypes {', signingBlock);
+  }
+
+  if (!gradle.includes('signingConfig signingConfigs.release')) {
+    gradle = gradle.replace(
+      /buildTypes\s*\{\s*release\s*\{/,
+      `buildTypes {\n        release {\n            signingConfig signingConfigs.release`
+    );
+  }
+
+  fs.writeFileSync(appGradlePath, gradle, 'utf-8');
+  console.log(
+    `Updated android/app/build.gradle (versionCode=${versionCode}, versionName=${versionName})`
+  );
+}
+
+// 3. Set brand maroon colors for Android splash & system bars to prevent white launch flash
+const valuesDir = path.join(androidDir, 'app', 'src', 'main', 'res', 'values');
+const colorsPath = path.join(valuesDir, 'colors.xml');
+fs.mkdirSync(valuesDir, {recursive: true});
+const colorsXml = `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#6B1426</color>
+    <color name="colorPrimaryDark">#550A1F</color>
+    <color name="colorAccent">#D97706</color>
+    <color name="ic_launcher_background">#550A1F</color>
+</resources>
+`;
+fs.writeFileSync(colorsPath, colorsXml, 'utf-8');
+console.log('Updated res/values/colors.xml');
+
+// 4. Prepare source icon/splash PNGs in assets/ for @capacitor/assets generation
+const assetsDir = path.join(rootDir, 'assets');
+fs.mkdirSync(assetsDir, {recursive: true});
+
+const icon512 = path.join(rootDir, 'public', 'sbb-icon-512.png');
+const maskable512 = path.join(rootDir, 'public', 'sbb-icon-maskable-512.png');
+
+if (fs.existsSync(icon512)) {
+  fs.copyFileSync(icon512, path.join(assetsDir, 'icon-only.png'));
+  fs.copyFileSync(icon512, path.join(assetsDir, 'splash.png'));
+  fs.copyFileSync(icon512, path.join(assetsDir, 'splash-dark.png'));
+}
+if (fs.existsSync(maskable512)) {
+  fs.copyFileSync(maskable512, path.join(assetsDir, 'icon-foreground.png'));
+} else if (fs.existsSync(icon512)) {
+  fs.copyFileSync(icon512, path.join(assetsDir, 'icon-foreground.png'));
+}
+
+console.log('Prepared Capacitor Android assets cleanly.');
