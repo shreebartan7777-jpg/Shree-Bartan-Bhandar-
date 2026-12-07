@@ -52,6 +52,7 @@ import {hapticMedium, hapticTap} from './lib/haptics';
 import {exitNativeApp, registerNativeAppLifecycle} from './lib/nativeAndroid';
 import {
   consumePendingNativeNotificationAction,
+  hydrateInitialNativeNotificationAction,
   NATIVE_NOTIFICATION_ACTION_EVENT,
   type NativeNotificationActionDetail,
 } from './lib/nativeNotifications';
@@ -1683,6 +1684,12 @@ export default function App() {
         pendingNativeAction.url || '/',
         pendingNativeAction.fcmData
       );
+    } else if (isNativeApp()) {
+      void hydrateInitialNativeNotificationAction().then((initialAction) => {
+        if (initialAction) {
+          handleDeepUrl(initialAction.url || '/', initialAction.fcmData);
+        }
+      });
     }
 
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {

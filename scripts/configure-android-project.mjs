@@ -91,7 +91,15 @@ if (fs.existsSync(manifestPath)) {
     manifest = manifest.replace('</manifest>', `${queriesBlock}</manifest>`);
   }
 
-  // Configure Firebase Messaging default notification channel, icon, and accent color
+  // Ensure xmlns:tools is present on <manifest> so we can replace Capacitor's default MessagingService cleanly
+  if (!manifest.includes('xmlns:tools=')) {
+    manifest = manifest.replace(
+      'xmlns:android="http://schemas.android.com/apk/res/android"',
+      'xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:tools="http://schemas.android.com/tools"'
+    );
+  }
+
+  // Configure Firebase Messaging default notification channel, icon, accent color, and custom SbbFirebaseMessagingService
   if (!manifest.includes('com.google.firebase.messaging.default_notification_channel_id')) {
     const fcmMetaBlock = `
         <meta-data
@@ -103,6 +111,18 @@ if (fs.existsSync(manifestPath)) {
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_color"
             android:resource="@color/colorPrimary" />
+
+        <service
+            android:name="com.capacitorjs.plugins.pushnotifications.MessagingService"
+            tools:node="remove" />
+
+        <service
+            android:name=".SbbFirebaseMessagingService"
+            android:exported="false">
+            <intent-filter android:priority="1000">
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
     </application>`;
     manifest = manifest.replace('</application>', fcmMetaBlock);
   }
@@ -144,6 +164,13 @@ if (fs.existsSync(appGradlePath)) {
     gradle = gradle.replace(
       /buildTypes\s*\{\s*release\s*\{/,
       `buildTypes {\n        release {\n            signingConfig signingConfigs.release`
+    );
+  }
+
+  if (!gradle.includes('com.google.firebase:firebase-messaging:')) {
+    gradle = gradle.replace(
+      'dependencies {',
+      `dependencies {\n    implementation "com.google.firebase:firebase-messaging:24.1.0"`
     );
   }
 
@@ -253,5 +280,624 @@ if (!hasMipmapBg && fs.existsSync(anyDpiDir)) {
     }
   }
 }
+
+// 6. Generate native Android notification classes (BigPictureStyle image, total-close FCM receiver, topic subscription)
+const javaPkgDir = path.join(
+  androidDir,
+  'app',
+  'src',
+  'main',
+  'java',
+  'com',
+  'shreebartan',
+  'ranjhi',
+  'app'
+);
+fs.mkdirSync(javaPkgDir, {recursive: true});
+
+const sbbNotificationHelperJava = String.raw`package com.shreebartan.ranjhi.app;
+
+import android.Manifest;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.os.Build;
+import androidx.core.app.NotificationCompat;
+import androidx.core.content.ContextCompat;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public final class SbbNotificationHelper {
+
+    public static final String CHANNEL_ID = "shree_bartan_alerts";
+    private static final int MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+    private static final long DEDUPE_WINDOW_MS = 12_000L;
+    private static final LinkedHashMap<String, Long> RECENT_NOTIFS = new LinkedHashMap<>();
+
+    private SbbNotificationHelper() {}
+
+    public static void ensureChannel(Context ctx) {
+        if (ctx == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return;
+        }
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) {
+            return;
+        }
+        NotificationChannel existing = nm.getNotificationChannel(CHANNEL_ID);
+        if (existing != null) {
+            return;
+        }
+        NotificationChannel channel = new NotificationChannel(
+            CHANNEL_ID,
+            "\u0936\u094d\u0930\u0940 \u092c\u0930\u094d\u0924\u0928 \u092d\u0902\u0921\u093e\u0930 \u0905\u0932\u0930\u094d\u091f",
+            NotificationManager.IMPORTANCE_HIGH
+        );
+        channel.setDescription(
+            "\u0916\u093e\u0924\u093e \u092c\u0939\u0940 \u090f\u0902\u091f\u094d\u0930\u0940, \u092c\u0915\u093e\u092f\u093e \u0905\u0928\u0941\u0938\u094d\u092e\u093e\u0930\u0915 \u0914\u0930 \u0928\u090f \u092c\u0930\u094d\u0924\u0928 \u0911\u092b\u0930"
+        );
+        channel.enableVibration(true);
+        channel.enableLights(true);
+        channel.setLightColor(Color.parseColor("#6B1426"));
+        channel.setLockscreenVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(channel);
+    }
+
+    public static boolean hasNotificationPermission(Context ctx) {
+        if (ctx == null) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED;
+        }
+        return true;
+    }
+
+    private static synchronized boolean isRecentDuplicate(String dedupeKey) {
+        long now = System.currentTimeMillis();
+        Iterator<Map.Entry<String, Long>> it = RECENT_NOTIFS.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, Long> entry = it.next();
+            if (now - entry.getValue() > DEDUPE_WINDOW_MS) {
+                it.remove();
+            }
+        }
+        if (RECENT_NOTIFS.containsKey(dedupeKey)) {
+            return true;
+        }
+        RECENT_NOTIFS.put(dedupeKey, now);
+        return false;
+    }
+
+    public static String normalizeHttpsImageUrl(String rawUrl) {
+        if (rawUrl == null) {
+            return null;
+        }
+        String trimmed = rawUrl.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.startsWith("http://res.cloudinary.com/")) {
+            trimmed = "https://" + trimmed.substring("http://".length());
+        }
+        if (!trimmed.startsWith("https://")) {
+            return null;
+        }
+        return trimmed;
+    }
+
+    public static Bitmap downloadBitmap(String rawUrl) {
+        String safeUrl = normalizeHttpsImageUrl(rawUrl);
+        if (safeUrl == null) {
+            return null;
+        }
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(safeUrl);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(true);
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(7000);
+            conn.setRequestMethod("GET");
+            conn.setRequestProperty("Accept", "image/*");
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                return null;
+            }
+            byte[] bytes;
+            try (InputStream in = conn.getInputStream();
+                 ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buf = new byte[8192];
+                int total = 0;
+                int read;
+                while ((read = in.read(buf)) != -1) {
+                    total += read;
+                    if (total > MAX_IMAGE_BYTES) {
+                        return null;
+                    }
+                    out.write(buf, 0, read);
+                }
+                bytes = out.toByteArray();
+            }
+            if (bytes.length == 0) {
+                return null;
+            }
+
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return null;
+            }
+
+            int sampleSize = 1;
+            int maxDim = Math.max(bounds.outWidth, bounds.outHeight);
+            while (maxDim / sampleSize > 1024) {
+                sampleSize *= 2;
+            }
+
+            BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+            decodeOpts.inSampleSize = sampleSize;
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, decodeOpts);
+        } catch (Exception ignored) {
+            return null;
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    public static boolean showRichNotification(
+        Context ctx,
+        String title,
+        String body,
+        String imageUrl,
+        String tag,
+        Map<String, String> extras
+    ) {
+        if (ctx == null || !hasNotificationPermission(ctx)) {
+            return false;
+        }
+        ensureChannel(ctx);
+
+        String safeTitle = (title != null && !title.trim().isEmpty())
+            ? title.trim()
+            : "\u0936\u094d\u0930\u0940 \u092c\u0930\u094d\u0924\u0928 \u092d\u0902\u0921\u093e\u0930";
+        String safeBody = (body != null && !body.trim().isEmpty())
+            ? body.trim()
+            : "\u0906\u092a\u0915\u0947 \u0916\u093e\u0924\u0947 \u092f\u093e \u0915\u0948\u091f\u0932\u0949\u0917 \u092e\u0947\u0902 \u0928\u092f\u093e \u0905\u092a\u0921\u0947\u091f \u0906\u092f\u093e \u0939\u0948\u0964";
+
+        String prodId = extras != null ? extras.get("productId") : null;
+        String dedupeKey = (prodId != null && !prodId.isEmpty() && !"0".equals(prodId))
+            ? "prod:" + prodId
+            : (safeTitle.toLowerCase() + "|" + safeBody.toLowerCase());
+        if (isRecentDuplicate(dedupeKey)) {
+            return true;
+        }
+
+        int notifId = computeStableNotificationId(tag, dedupeKey);
+        String msgId = (tag != null && !tag.trim().isEmpty()) ? tag.trim() : ("sbb-" + notifId);
+
+        Intent launchIntent = new Intent(ctx, MainActivity.class);
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        launchIntent.putExtra("sbb_notif_tap", true);
+        launchIntent.putExtra("sbb_msg_id", msgId);
+        if (extras != null) {
+            for (Map.Entry<String, String> entry : extras.entrySet()) {
+                if (entry.getKey() != null && entry.getValue() != null) {
+                    launchIntent.putExtra(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+        String safeImage = normalizeHttpsImageUrl(imageUrl);
+        if (safeImage != null) {
+            launchIntent.putExtra("imageUrl", safeImage);
+        }
+
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            piFlags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        PendingIntent pendingIntent = PendingIntent.getActivity(ctx, notifId, launchIntent, piFlags);
+
+        Bitmap bitmap = downloadBitmap(safeImage);
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_sbb)
+            .setColor(Color.parseColor("#6B1426"))
+            .setContentTitle(safeTitle)
+            .setContentText(safeBody)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(pendingIntent);
+
+        if (bitmap != null) {
+            builder
+                .setLargeIcon(bitmap)
+                .setStyle(
+                    new NotificationCompat.BigPictureStyle()
+                        .bigPicture(bitmap)
+                        .bigLargeIcon((Bitmap) null)
+                        .setBigContentTitle(safeTitle)
+                        .setSummaryText(safeBody)
+                );
+        } else {
+            builder.setStyle(new NotificationCompat.BigTextStyle().bigText(safeBody));
+        }
+
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) {
+            return false;
+        }
+        nm.notify(notifId, builder.build());
+        return true;
+    }
+
+    private static int computeStableNotificationId(String tag, String fallback) {
+        String key = (tag != null && !tag.trim().isEmpty()) ? tag.trim() : fallback;
+        int hash = key != null ? key.hashCode() : (int) System.currentTimeMillis();
+        int positive = Math.abs(hash == Integer.MIN_VALUE ? 1 : hash) % 1_900_000_000;
+        return positive > 0 ? positive : 1;
+    }
+}
+`;
+
+const sbbFirebaseMessagingServiceJava = String.raw`package com.shreebartan.ranjhi.app;
+
+import android.app.ActivityManager;
+import android.content.Context;
+import android.net.Uri;
+import androidx.annotation.NonNull;
+import com.capacitorjs.plugins.pushnotifications.PushNotificationsPlugin;
+import com.google.firebase.messaging.FirebaseMessaging;
+import com.google.firebase.messaging.FirebaseMessagingService;
+import com.google.firebase.messaging.RemoteMessage;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class SbbFirebaseMessagingService extends FirebaseMessagingService {
+
+    @Override
+    public void onNewToken(@NonNull String token) {
+        super.onNewToken(token);
+        PushNotificationsPlugin.onNewToken(token);
+        try {
+            FirebaseMessaging.getInstance().subscribeToTopic("all_customers");
+        } catch (Exception ignored) {
+            // Non-fatal if Firebase is not initialized
+        }
+    }
+
+    @Override
+    public void onMessageReceived(@NonNull RemoteMessage remoteMessage) {
+        super.onMessageReceived(remoteMessage);
+
+        if (isAppInForeground(getApplicationContext())) {
+            PushNotificationsPlugin.sendRemoteMessage(remoteMessage);
+            return;
+        }
+
+        Map<String, String> data = new HashMap<>();
+        if (remoteMessage.getData() != null) {
+            data.putAll(remoteMessage.getData());
+        }
+
+        RemoteMessage.Notification notif = remoteMessage.getNotification();
+        String title = firstNonEmpty(
+            notif != null ? notif.getTitle() : null,
+            data.get("title"),
+            data.get("productName"),
+            data.get("storeName")
+        );
+        String body = firstNonEmpty(
+            notif != null ? notif.getBody() : null,
+            data.get("body"),
+            data.get("message"),
+            data.get("itemDescription")
+        );
+
+        Uri notifImgUri = notif != null ? notif.getImageUrl() : null;
+        String imageUrl = firstNonEmpty(
+            notifImgUri != null ? notifImgUri.toString() : null,
+            data.get("imageUrl"),
+            data.get("image_url"),
+            data.get("image"),
+            data.get("picture"),
+            data.get("thumbnail")
+        );
+
+        String tag = firstNonEmpty(
+            remoteMessage.getMessageId(),
+            data.get("id"),
+            data.get("notificationId"),
+            data.get("tag")
+        );
+
+        SbbNotificationHelper.showRichNotification(
+            getApplicationContext(),
+            title,
+            body,
+            imageUrl,
+            tag,
+            data
+        );
+    }
+
+    private static String firstNonEmpty(String... values) {
+        if (values == null) {
+            return null;
+        }
+        for (String v : values) {
+            if (v != null && !v.trim().isEmpty()) {
+                return v.trim();
+            }
+        }
+        return null;
+    }
+
+    private static boolean isAppInForeground(Context ctx) {
+        try {
+            ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am == null) {
+                return false;
+            }
+            List<ActivityManager.RunningAppProcessInfo> procs = am.getRunningAppProcesses();
+            if (procs == null) {
+                return false;
+            }
+            String pkg = ctx.getPackageName();
+            for (ActivityManager.RunningAppProcessInfo proc : procs) {
+                if (
+                    proc.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND &&
+                    pkg.equals(proc.processName)
+                ) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+            return false;
+        }
+        return false;
+    }
+}
+`;
+
+const sbbPushHelperPluginJava = String.raw`package com.shreebartan.ranjhi.app;
+
+import android.content.Intent;
+import android.os.Bundle;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.firebase.messaging.FirebaseMessaging;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Pattern;
+
+@CapacitorPlugin(name = "SbbPushHelper")
+public class SbbPushHelperPlugin extends Plugin {
+
+    private static final Pattern TOPIC_PATTERN = Pattern.compile("^[a-zA-Z0-9-_.~%]{1,120}$");
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+    private JSObject initialActionPayload = null;
+
+    @Override
+    public void load() {
+        super.load();
+        SbbNotificationHelper.ensureChannel(getContext());
+        captureLaunchIntent(getActivity() != null ? getActivity().getIntent() : null, false);
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        captureLaunchIntent(intent, true);
+    }
+
+    private void captureLaunchIntent(Intent intent, boolean isWarmNewIntent) {
+        if (intent == null) {
+            return;
+        }
+        Bundle extras = intent.getExtras();
+        if (extras == null) {
+            return;
+        }
+        boolean isSbbTap = extras.getBoolean("sbb_notif_tap", false);
+        boolean isFcmColdTap = !isWarmNewIntent && extras.containsKey("google.message_id");
+        if (!isSbbTap && !isFcmColdTap) {
+            return;
+        }
+        JSObject fcmData = new JSObject();
+        String targetUrl = "";
+        for (String key : extras.keySet()) {
+            if ("sbb_notif_tap".equals(key)) {
+                continue;
+            }
+            Object val = extras.get(key);
+            if (val != null) {
+                String strVal = String.valueOf(val);
+                if ("url".equals(key)) {
+                    targetUrl = strVal;
+                }
+                fcmData.put(key, strVal);
+            }
+        }
+        JSObject payload = new JSObject();
+        payload.put("hasAction", true);
+        payload.put("url", targetUrl.isEmpty() ? "/#ledger" : targetUrl);
+        payload.put("fcmData", fcmData);
+        if (isSbbTap) {
+            intent.removeExtra("sbb_notif_tap");
+        }
+        if (isWarmNewIntent) {
+            notifyListeners("sbbNotificationTapped", payload, true);
+        } else {
+            initialActionPayload = payload;
+        }
+    }
+
+    @PluginMethod
+    public void getInitialNotificationAction(PluginCall call) {
+        if (initialActionPayload != null) {
+            JSObject out = initialActionPayload;
+            initialActionPayload = null;
+            call.resolve(out);
+            return;
+        }
+        JSObject empty = new JSObject();
+        empty.put("hasAction", false);
+        call.resolve(empty);
+    }
+
+    @PluginMethod
+    public void showRichNotification(PluginCall call) {
+        final String title = call.getString("title", "");
+        final String body = call.getString("body", "");
+        final String imageUrl = call.getString("imageUrl", null);
+        final String tag = call.getString("tag", null);
+        final String url = call.getString("url", "/#ledger");
+        final JSObject fcmObj = call.getObject("fcmData");
+
+        final Map<String, String> extras = new HashMap<>();
+        if (url != null && !url.isEmpty()) {
+            extras.put("url", url);
+        }
+        if (fcmObj != null) {
+            Iterator<String> keys = fcmObj.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                String val = fcmObj.getString(key);
+                if (val != null && !val.isEmpty()) {
+                    extras.put(key, val);
+                }
+            }
+        }
+
+        EXECUTOR.execute(() -> {
+            boolean shown = SbbNotificationHelper.showRichNotification(
+                getContext(),
+                title,
+                body,
+                imageUrl,
+                tag,
+                extras
+            );
+            JSObject res = new JSObject();
+            res.put("shown", shown);
+            call.resolve(res);
+        });
+    }
+
+    @PluginMethod
+    public void subscribeTopic(PluginCall call) {
+        String topic = call.getString("topic", "");
+        if (topic == null || !TOPIC_PATTERN.matcher(topic).matches()) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+            return;
+        }
+        try {
+            FirebaseMessaging
+                .getInstance()
+                .subscribeToTopic(topic)
+                .addOnCompleteListener(task -> {
+                    JSObject res = new JSObject();
+                    res.put("ok", task.isSuccessful());
+                    call.resolve(res);
+                });
+        } catch (Exception ignored) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+        }
+    }
+
+    @PluginMethod
+    public void unsubscribeTopic(PluginCall call) {
+        String topic = call.getString("topic", "");
+        if (topic == null || !TOPIC_PATTERN.matcher(topic).matches()) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+            return;
+        }
+        try {
+            FirebaseMessaging
+                .getInstance()
+                .unsubscribeFromTopic(topic)
+                .addOnCompleteListener(task -> {
+                    JSObject res = new JSObject();
+                    res.put("ok", task.isSuccessful());
+                    call.resolve(res);
+                });
+        } catch (Exception ignored) {
+            JSObject res = new JSObject();
+            res.put("ok", false);
+            call.resolve(res);
+        }
+    }
+}
+`;
+
+const mainActivityJava = String.raw`package com.shreebartan.ranjhi.app;
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(SbbPushHelperPlugin.class);
+        SbbNotificationHelper.ensureChannel(this);
+        super.onCreate(savedInstanceState);
+    }
+}
+`;
+
+fs.writeFileSync(
+  path.join(javaPkgDir, 'SbbNotificationHelper.java'),
+  sbbNotificationHelperJava,
+  'utf-8'
+);
+fs.writeFileSync(
+  path.join(javaPkgDir, 'SbbFirebaseMessagingService.java'),
+  sbbFirebaseMessagingServiceJava,
+  'utf-8'
+);
+fs.writeFileSync(
+  path.join(javaPkgDir, 'SbbPushHelperPlugin.java'),
+  sbbPushHelperPluginJava,
+  'utf-8'
+);
+fs.writeFileSync(
+  path.join(javaPkgDir, 'MainActivity.java'),
+  mainActivityJava,
+  'utf-8'
+);
+console.log('Generated native Android push & BigPicture Java classes cleanly.');
 
 console.log('Prepared Capacitor Android assets cleanly.');

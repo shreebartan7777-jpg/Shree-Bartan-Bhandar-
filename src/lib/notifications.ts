@@ -412,8 +412,45 @@ export function buildTransactionNotification(tx: Transaction): AppNotificationIt
   };
 }
 
+function resolveFirstHttpImage(
+  primary?: string | null,
+  list?: string | string[] | null
+): string | undefined {
+  const candidates: string[] = [];
+  if (typeof primary === 'string' && primary.trim()) {
+    candidates.push(primary.trim());
+  }
+  if (Array.isArray(list)) {
+    for (const u of list) {
+      if (typeof u === 'string' && u.trim()) candidates.push(u.trim());
+    }
+  } else if (typeof list === 'string' && list.trim()) {
+    try {
+      const parsed = JSON.parse(list);
+      if (Array.isArray(parsed)) {
+        for (const u of parsed) {
+          if (typeof u === 'string' && u.trim()) candidates.push(u.trim());
+        }
+      } else {
+        candidates.push(list.trim());
+      }
+    } catch {
+      for (const part of list.split(/[\n,]+/)) {
+        if (part.trim()) candidates.push(part.trim());
+      }
+    }
+  }
+  for (const raw of candidates) {
+    if (raw.startsWith('https://') || raw.startsWith('http://')) {
+      return raw;
+    }
+  }
+  return undefined;
+}
+
 export function buildProductNotification(product: Product): AppNotificationItem {
   const {sellingPrice} = getProductPricing(product);
+  const imageUrl = resolveFirstHttpImage(product.image_uri, product.image_uris);
   return {
     id: `prod-${product.id}`,
     kind: 'product',
@@ -422,12 +459,16 @@ export function buildProductNotification(product: Product): AppNotificationItem 
     createdAt: product.created_at || new Date().toISOString(),
     read: false,
     productId: product.id,
+    imageUrl,
   };
 }
 
 export function buildShopNotification(profile: ShopProfile): AppNotificationItem {
   const announcement =
     profile.announcement || profile.announcement_text || profile.notice;
+  const imageUrl = resolveFirstHttpImage(
+    profile.promo_banner_url || profile.banner_url
+  );
   return {
     id: `shop-${profile.updated_at || Date.now()}`,
     kind: 'shop',
@@ -437,6 +478,7 @@ export function buildShopNotification(profile: ShopProfile): AppNotificationItem
       : 'दुकान का नया ऑफर बैनर या सूचना अपडेट हुई है।',
     createdAt: profile.updated_at || new Date().toISOString(),
     read: false,
+    imageUrl,
   };
 }
 
@@ -634,6 +676,7 @@ export async function dispatchSystemNotification(
       title,
       body,
       tag,
+      imageUrl,
       url: notifData?.url,
       fcmData: notifData?.fcmData,
     });

@@ -24,6 +24,8 @@ import {isNativeApp} from './apiClient';
 import {
   clearNativeDeliveredNotifications,
   obtainNativeFcmToken,
+  syncNativeFcmTopics,
+  unsubscribeNativeCustomerTopic,
 } from './nativeNotifications';
 import {
   buildFcmDataNotification,
@@ -217,6 +219,9 @@ export async function registerFirebaseFcmToken(params: {
       platform: 'android',
     });
 
+    // Subscribe to broadcast ('all_customers') and personal ('customer_<phone10>') FCM topics
+    void syncNativeFcmTopics(cleanPhone);
+
     if (!saved) {
       return {
         ok: false,
@@ -389,6 +394,7 @@ export async function registerFirebaseFcmToken(params: {
 export async function clearFirebaseFcmToken(phone10?: string): Promise<void> {
   const cleanPhone = normalizePhone10(phone10);
   if (isNativeApp()) {
+    await unsubscribeNativeCustomerTopic(cleanPhone);
     await clearNativeDeliveredNotifications();
   } else {
     try {

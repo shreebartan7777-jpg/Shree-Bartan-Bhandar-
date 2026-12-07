@@ -25,7 +25,7 @@
       "backgroundColor": "#6B1426"
     },
     "PushNotifications": {
-      "presentationOptions": ["badge", "sound", "alert"]
+      "presentationOptions": []
     },
     "LocalNotifications": {
       "smallIcon": "ic_stat_sbb",
