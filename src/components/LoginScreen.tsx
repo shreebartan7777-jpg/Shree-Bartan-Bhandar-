@@ -11,7 +11,6 @@ import {
   ShoppingBag,
   X,
 } from 'lucide-react';
-import defaultHeaderImg from '../assets/images/shop_royal_header_1795002876300.jpg';
 import {useLanguage} from '../context/LanguageContext';
 import {hapticTap} from '../lib/haptics';
 import {recordCustomerLogin} from '../lib/supabase';
@@ -45,6 +44,7 @@ interface LoginScreenProps {
 }
 
 const BRAND_EMBLEM_IMG = '/sbb-icon-192.png';
+const DEFAULT_HEADER_IMG = '/sbb-royal-header.jpg';
 
 const INTERNAL_VENDOR_REGEX =
   /supabase|firebase|firestore|cloudinary|postgres|postgrest|fcm|vapid|service_role|ai studio|meta graph|fetch failed|failed to fetch|networkerror|typeerror|syntaxerror|unexpected token/i;
@@ -110,7 +110,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     shopProfile?.header_image_url &&
     shopProfile.header_image_url.trim()
       ? shopProfile.header_image_url
-      : defaultHeaderImg;
+      : DEFAULT_HEADER_IMG;
 
   const completeLogin = useCallback(
     async (
