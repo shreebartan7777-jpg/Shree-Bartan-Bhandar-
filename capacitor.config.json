@@ -6,9 +6,10 @@
     "androidScheme": "https"
   },
   "android": {
-    "backgroundColor": "#550A1F",
+    "backgroundColor": "#6B1426",
     "allowMixedContent": false,
-    "captureInput": true
+    "captureInput": true,
+    "adjustMarginsForEdgeToEdge": "force"
   },
   "plugins": {
     "SplashScreen": {
@@ -19,6 +20,7 @@
       "showSpinner": false
     },
     "StatusBar": {
+      "overlaysWebView": false,
       "style": "DARK",
       "backgroundColor": "#6B1426"
     }

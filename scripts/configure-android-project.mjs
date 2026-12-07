@@ -154,7 +154,32 @@ const icBgXml = `<?xml version="1.0" encoding="utf-8"?>
 </resources>
 `;
 fs.writeFileSync(icBgPath, icBgXml, 'utf-8');
-console.log('Updated res/values/colors.xml and ic_launcher_background.xml');
+
+const stylesPath = path.join(valuesDir, 'styles.xml');
+const stylesXml = `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
+        <item name="colorPrimary">@color/colorPrimary</item>
+        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
+        <item name="colorAccent">@color/colorAccent</item>
+    </style>
+
+    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:background">@null</item>
+        <item name="android:windowBackground">@color/colorPrimary</item>
+        <item name="android:statusBarColor">@color/colorPrimary</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="android:background">@drawable/splash</item>
+    </style>
+</resources>
+`;
+fs.writeFileSync(stylesPath, stylesXml, 'utf-8');
+console.log('Updated res/values/colors.xml, ic_launcher_background.xml, and styles.xml');
 
 // 4. Prepare source icon/splash PNGs in assets/ for @capacitor/assets generation
 // Use single icon.png (avoid unpaired icon-foreground.png without icon-background.png)

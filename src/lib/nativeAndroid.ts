@@ -11,6 +11,7 @@ export async function initNativeAndroidChrome(): Promise<void> {
   chromeInitialized = true;
 
   try {
+    await StatusBar.setOverlaysWebView({overlay: false});
     await StatusBar.setBackgroundColor({color: '#6B1426'});
     await StatusBar.setStyle({style: Style.Dark});
   } catch {
