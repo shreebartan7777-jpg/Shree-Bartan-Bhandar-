@@ -42,6 +42,8 @@ if (fs.existsSync(manifestPath)) {
     'android.permission.POST_NOTIFICATIONS',
     'android.permission.VIBRATE',
     'android.permission.WAKE_LOCK',
+    'android.permission.USE_BIOMETRIC',
+    'android.permission.USE_FINGERPRINT',
   ];
 
   const missingPermTags = requiredPermissions
@@ -171,6 +173,13 @@ if (fs.existsSync(appGradlePath)) {
     gradle = gradle.replace(
       'dependencies {',
       `dependencies {\n    implementation "com.google.firebase:firebase-messaging:24.1.0"`
+    );
+  }
+
+  if (!gradle.includes('androidx.biometric:biometric:')) {
+    gradle = gradle.replace(
+      'dependencies {',
+      `dependencies {\n    implementation "androidx.biometric:biometric:1.1.0"`
     );
   }
 
@@ -862,6 +871,159 @@ public class SbbPushHelperPlugin extends Plugin {
 }
 `;
 
+const sbbBiometricPluginJava = String.raw`package com.shreebartan.ranjhi.app;
+
+import androidx.annotation.NonNull;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.FragmentActivity;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+@CapacitorPlugin(name = "SbbBiometric")
+public class SbbBiometricPlugin extends Plugin {
+
+    private static final int AUTHENTICATORS =
+        BiometricManager.Authenticators.BIOMETRIC_WEAK |
+        BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+
+    @PluginMethod
+    public void isAvailable(PluginCall call) {
+        try {
+            BiometricManager bm = BiometricManager.from(getContext());
+            int bioStatus = bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK);
+            int combinedStatus = bm.canAuthenticate(AUTHENTICATORS);
+            boolean hasBiometric = bioStatus == BiometricManager.BIOMETRIC_SUCCESS;
+            boolean available = hasBiometric || combinedStatus == BiometricManager.BIOMETRIC_SUCCESS;
+
+            JSObject res = new JSObject();
+            res.put("available", available);
+            res.put("hasBiometric", hasBiometric);
+            res.put("statusCode", combinedStatus);
+            call.resolve(res);
+        } catch (Exception ignored) {
+            JSObject res = new JSObject();
+            res.put("available", false);
+            res.put("hasBiometric", false);
+            res.put("statusCode", -1);
+            call.resolve(res);
+        }
+    }
+
+    @PluginMethod
+    public void authenticate(PluginCall call) {
+        if (!(getActivity() instanceof FragmentActivity)) {
+            JSObject res = new JSObject();
+            res.put("verified", false);
+            res.put("unsupported", true);
+            call.resolve(res);
+            return;
+        }
+
+        final FragmentActivity activity = (FragmentActivity) getActivity();
+        final String title = call.getString(
+            "title",
+            "\u0936\u094d\u0930\u0940 \u092c\u0930\u094d\u0924\u0928 \u092d\u0902\u0921\u093e\u0930"
+        );
+        final String subtitle = call.getString(
+            "subtitle",
+            "\u0906\u0917\u0947 \u092c\u0922\u093c\u0928\u0947 \u0915\u0947 \u0932\u093f\u090f \u092b\u093c\u093f\u0902\u0917\u0930\u092a\u094d\u0930\u093f\u0902\u091f \u0932\u0917\u093e\u090f\u0902"
+        );
+        final String description = call.getString("description", "");
+
+        activity.runOnUiThread(() -> {
+            final AtomicBoolean resolved = new AtomicBoolean(false);
+            try {
+                BiometricManager bm = BiometricManager.from(activity);
+                int status = bm.canAuthenticate(AUTHENTICATORS);
+                if (status != BiometricManager.BIOMETRIC_SUCCESS) {
+                    if (resolved.compareAndSet(false, true)) {
+                        JSObject res = new JSObject();
+                        res.put("verified", false);
+                        res.put("unsupported", true);
+                        res.put("errorCode", status);
+                        call.resolve(res);
+                    }
+                    return;
+                }
+
+                Executor executor = ContextCompat.getMainExecutor(activity);
+                BiometricPrompt prompt = new BiometricPrompt(
+                    activity,
+                    executor,
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(
+                            @NonNull BiometricPrompt.AuthenticationResult result
+                        ) {
+                            super.onAuthenticationSucceeded(result);
+                            if (resolved.compareAndSet(false, true)) {
+                                JSObject res = new JSObject();
+                                res.put("verified", true);
+                                call.resolve(res);
+                            }
+                        }
+
+                        @Override
+                        public void onAuthenticationError(
+                            int errorCode,
+                            @NonNull CharSequence errString
+                        ) {
+                            super.onAuthenticationError(errorCode, errString);
+                            if (resolved.compareAndSet(false, true)) {
+                                boolean cancelled =
+                                    errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
+                                    errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+                                    errorCode == BiometricPrompt.ERROR_CANCELED;
+                                JSObject res = new JSObject();
+                                res.put("verified", false);
+                                res.put("cancelled", cancelled);
+                                res.put("errorCode", errorCode);
+                                res.put("errorMessage", errString != null ? errString.toString() : "");
+                                call.resolve(res);
+                            }
+                        }
+
+                        @Override
+                        public void onAuthenticationFailed() {
+                            super.onAuthenticationFailed();
+                            // Keep prompt active so customer can retry finger placement
+                        }
+                    }
+                );
+
+                BiometricPrompt.PromptInfo.Builder builder = new BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(title != null && !title.trim().isEmpty() ? title.trim() : "\u0936\u094d\u0930\u0940 \u092c\u0930\u094d\u0924\u0928 \u092d\u0902\u0921\u093e\u0930")
+                    .setAllowedAuthenticators(AUTHENTICATORS)
+                    .setConfirmationRequired(false);
+
+                if (subtitle != null && !subtitle.trim().isEmpty()) {
+                    builder.setSubtitle(subtitle.trim());
+                }
+                if (description != null && !description.trim().isEmpty()) {
+                    builder.setDescription(description.trim());
+                }
+
+                prompt.authenticate(builder.build());
+            } catch (Exception ex) {
+                if (resolved.compareAndSet(false, true)) {
+                    JSObject res = new JSObject();
+                    res.put("verified", false);
+                    res.put("errorMessage", ex.getMessage() != null ? ex.getMessage() : "");
+                    call.resolve(res);
+                }
+            }
+        });
+    }
+}
+`;
+
 const mainActivityJava = String.raw`package com.shreebartan.ranjhi.app;
 
 import android.os.Bundle;
@@ -872,6 +1034,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SbbPushHelperPlugin.class);
+        registerPlugin(SbbBiometricPlugin.class);
         SbbNotificationHelper.ensureChannel(this);
         super.onCreate(savedInstanceState);
     }
@@ -894,10 +1057,15 @@ fs.writeFileSync(
   'utf-8'
 );
 fs.writeFileSync(
+  path.join(javaPkgDir, 'SbbBiometricPlugin.java'),
+  sbbBiometricPluginJava,
+  'utf-8'
+);
+fs.writeFileSync(
   path.join(javaPkgDir, 'MainActivity.java'),
   mainActivityJava,
   'utf-8'
 );
-console.log('Generated native Android push & BigPicture Java classes cleanly.');
+console.log('Generated native Android push, BigPicture, and Biometric Java classes cleanly.');
 
 console.log('Prepared Capacitor Android assets cleanly.');

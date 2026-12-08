@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import {APP_VERSION_DISPLAY} from './AboutModal';
 import {useLanguage} from '../context/LanguageContext';
+import {isNativeApp} from '../lib/apiClient';
 import {
   checkBiometricAvailability,
   disableBiometricLock,
@@ -469,10 +470,15 @@ export const AccountModal: React.FC<AccountModalProps> = ({
 
             {biometricSupported === false && (
               <p className="text-[11px] text-amber-900/90 leading-relaxed">
-                {pick(
-                  'इस डिवाइस/ब्राउज़र पर फ़िंगरप्रिंट सेंसर उपलब्ध नहीं है (कृपया फोन सेटिंग्स में फ़िंगरप्रिंट चालू करें और Chrome या इंस्टॉल ऐप में खोलें)।',
-                  'Fingerprint sensor is not available on this device/browser (enable fingerprint in phone settings and open in Chrome or installed app).'
-                )}
+                {isNativeApp()
+                  ? pick(
+                      'इस फोन में फ़िंगरप्रिंट या स्क्रीन लॉक सेट नहीं है — कृपया फोन की Settings में फ़िंगरप्रिंट चालू करें।',
+                      'Fingerprint or screen lock is not set up on this phone — please enable it in phone Settings.'
+                    )
+                  : pick(
+                      'इस डिवाइस/ब्राउज़र पर फ़िंगरप्रिंट सेंसर उपलब्ध नहीं है (कृपया फोन सेटिंग्स में फ़िंगरप्रिंट चालू करें और Chrome या इंस्टॉल ऐप में खोलें)।',
+                      'Fingerprint sensor is not available on this device/browser (enable fingerprint in phone settings and open in Chrome or installed app).'
+                    )}
               </p>
             )}
 

@@ -1,4 +1,27 @@
+import {registerPlugin} from '@capacitor/core';
+import {isNativeApp} from './apiClient';
 import {normalizePhone10} from './utils';
+
+interface SbbBiometricPluginInterface {
+  isAvailable(): Promise<{
+    available: boolean;
+    hasBiometric?: boolean;
+    statusCode?: number;
+  }>;
+  authenticate(options?: {
+    title?: string;
+    subtitle?: string;
+    description?: string;
+  }): Promise<{
+    verified: boolean;
+    cancelled?: boolean;
+    unsupported?: boolean;
+    errorCode?: number;
+    errorMessage?: string;
+  }>;
+}
+
+const SbbBiometric = registerPlugin<SbbBiometricPluginInterface>('SbbBiometric');
 
 const BIOMETRIC_STORAGE_KEY = 'sbb_biometric_lock_v1';
 
@@ -100,6 +123,15 @@ export function clearBiometricLockRecord(phone10: string): void {
 }
 
 export async function checkBiometricAvailability(): Promise<boolean> {
+  if (isNativeApp()) {
+    try {
+      const res = await SbbBiometric.isAvailable();
+      return Boolean(res?.available);
+    } catch {
+      return false;
+    }
+  }
+
   if (
     typeof window === 'undefined' ||
     !window.isSecureContext ||
@@ -116,6 +148,64 @@ export async function checkBiometricAvailability(): Promise<boolean> {
     return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
   } catch {
     return false;
+  }
+}
+
+async function runNativeBiometricPrompt(
+  lang: 'hi' | 'en',
+  mode: 'setup' | 'unlock'
+): Promise<BiometricActionResult> {
+  try {
+    const title =
+      lang === 'en' ? 'Shree Bartan Bhandar' : 'श्री बर्तन भंडार';
+    const subtitle =
+      mode === 'setup'
+        ? lang === 'en'
+          ? 'Verify your fingerprint to enable lock'
+          : 'लॉक चालू करने के लिए फ़िंगरप्रिंट लगाएं'
+        : lang === 'en'
+        ? 'Verify your fingerprint to unlock'
+        : 'अनलॉक करने के लिए फ़िंगरप्रिंट लगाएं';
+
+    const res = await SbbBiometric.authenticate({title, subtitle});
+    if (res?.verified) {
+      return {ok: true};
+    }
+    if (res?.unsupported) {
+      return {
+        ok: false,
+        unsupported: true,
+        error:
+          lang === 'en'
+            ? 'Fingerprint or screen lock is not enabled in phone settings.'
+            : 'इस फोन की सेटिंग्स में फ़िंगरप्रिंट या स्क्रीन लॉक चालू नहीं है।',
+      };
+    }
+    if (res?.cancelled) {
+      return {
+        ok: false,
+        cancelled: true,
+        error:
+          lang === 'en'
+            ? 'Fingerprint verification was cancelled. Please try again.'
+            : 'फ़िंगरप्रिंट सत्यापन रद्द किया गया। कृपया पुनः प्रयास करें।',
+      };
+    }
+    return {
+      ok: false,
+      error:
+        lang === 'en'
+          ? 'Could not verify fingerprint. Please try again.'
+          : 'फ़िंगरप्रिंट सत्यापित नहीं हो सका। कृपया पुनः प्रयास करें।',
+    };
+  } catch {
+    return {
+      ok: false,
+      error:
+        lang === 'en'
+          ? 'Could not open fingerprint sensor. Please check phone settings.'
+          : 'फ़िंगरप्रिंट सेंसर खुल नहीं सका। कृपया फोन सेटिंग्स जांचें।',
+    };
   }
 }
 
@@ -308,10 +398,28 @@ async function registerPlatformCredential(
     return {
       ok: false,
       unsupported: true,
-      error:
-        lang === 'en'
-          ? 'Fingerprint / Biometric sensor is not available on this device or browser.'
-          : 'इस डिवाइस या ब्राउज़र पर फ़िंगरप्रिंट / बायोमेट्रिक सेंसर उपलब्ध नहीं है।',
+      error: isNativeApp()
+        ? lang === 'en'
+          ? 'Please enable Fingerprint or Screen Lock in your phone Settings first.'
+          : 'कृपया पहले अपने फोन की Settings में फ़िंगरप्रिंट या स्क्रीन लॉक चालू करें।'
+        : lang === 'en'
+        ? 'Fingerprint / Biometric sensor is not available on this device or browser.'
+        : 'इस डिवाइस या ब्राउज़र पर फ़िंगरप्रिंट / बायोमेट्रिक सेंसर उपलब्ध नहीं है।',
+    };
+  }
+
+  if (isNativeApp()) {
+    const authRes = await runNativeBiometricPrompt(lang, 'setup');
+    if (!authRes.ok) {
+      return {...authRes, ok: false};
+    }
+    return {
+      ok: true,
+      entry: {
+        credentialId: `android-biometric:${cleanPhone10}`,
+        rpId: 'com.shreebartan.ranjhi.app',
+        enabledAt: new Date().toISOString(),
+      },
     };
   }
 
@@ -454,11 +562,18 @@ export async function verifyBiometricUnlock(
     return {
       ok: false,
       unsupported: true,
-      error:
-        lang === 'en'
-          ? 'Fingerprint sensor is currently unavailable on this device.'
-          : 'इस डिवाइस पर फ़िंगरप्रिंट सेंसर अभी उपलब्ध नहीं है।',
+      error: isNativeApp()
+        ? lang === 'en'
+          ? 'Fingerprint or screen lock is currently unavailable in phone settings.'
+          : 'इस फोन की सेटिंग्स में फ़िंगरप्रिंट या स्क्रीन लॉक उपलब्ध नहीं है।'
+        : lang === 'en'
+        ? 'Fingerprint sensor is currently unavailable on this device.'
+        : 'इस डिवाइस पर फ़िंगरप्रिंट सेंसर अभी उपलब्ध नहीं है।',
     };
+  }
+
+  if (isNativeApp()) {
+    return runNativeBiometricPrompt(lang, 'unlock');
   }
 
   try {
