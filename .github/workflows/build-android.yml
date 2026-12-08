@@ -105,6 +105,8 @@ jobs:
         env:
           VITE_API_BASE_URL: ${{ steps.cfg.outputs.api_url }}
           VITE_NATIVE_FCM_ENABLED: ${{ steps.fcm.outputs.native_fcm_enabled }}
+          VITE_APP_VERSION: ${{ steps.cfg.outputs.version_name }}
+          VITE_APP_VERSION_CODE: ${{ steps.cfg.outputs.version_code }}
         run: npm run build
 
       - name: Create & configure Capacitor Android project

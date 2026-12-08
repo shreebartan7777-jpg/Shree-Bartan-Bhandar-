@@ -27,6 +27,7 @@ import {FloatingContactButton} from './components/FloatingContactButton';
 import {GuestMenuModal} from './components/GuestMenuModal';
 import {LedgerTab} from './components/LedgerTab';
 import {LoginScreen} from './components/LoginScreen';
+import {NativeAppUpdateModal} from './components/NativeAppUpdateModal';
 import {NotificationsModal} from './components/NotificationsModal';
 import {OfflineIndicator} from './components/OfflineIndicator';
 import {
@@ -41,6 +42,12 @@ import {SplashIntro} from './components/SplashIntro';
 import {useLanguage} from './context/LanguageContext';
 import {useLiveNotifications} from './hooks/useLiveNotifications';
 import {useServiceWorkerRegistration} from './hooks/usePWA';
+import {
+  checkNativeAppUpdate,
+  dismissUpdateForSession,
+  isUpdateDismissedForSession,
+  type AppStoreUpdateInfo,
+} from './lib/appUpdate';
 import {
   clearBiometricLockRecord,
   isBiometricLockEnabled,
@@ -485,6 +492,26 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [isLoggedIn, biometricEnabled, effectiveLedgerHidden]);
+
+  const [nativeAppUpdate, setNativeAppUpdate] =
+    useState<AppStoreUpdateInfo | null>(null);
+  const [nativeUpdateDismissed, setNativeUpdateDismissed] = useState(false);
+
+  // Check Firestore (shree/app_version) once on native APK launch for newer App Store version
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    let cancelled = false;
+    void checkNativeAppUpdate().then((info) => {
+      if (cancelled || !info) return;
+      setNativeAppUpdate(info);
+      if (!info.forceUpdate && isUpdateDismissedForSession(info.latestVersion)) {
+        setNativeUpdateDismissed(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     activeTabRef.current = activeTab;
@@ -2765,6 +2792,7 @@ export default function App() {
         open={aboutModalOpen}
         onClose={closeActiveModal}
         shopProfile={shopProfile}
+        nativeUpdate={nativeAppUpdate}
       />
 
       <PullToRefresh
@@ -2878,6 +2906,22 @@ export default function App() {
           onFallbackLogout={handleLogout}
         />
       )}
+      <NativeAppUpdateModal
+        update={
+          splashDone &&
+          nativeAppUpdate &&
+          !(activeCustomer && biometricLocked) &&
+          (nativeAppUpdate.forceUpdate || !nativeUpdateDismissed)
+            ? nativeAppUpdate
+            : null
+        }
+        onDismiss={() => {
+          if (nativeAppUpdate && !nativeAppUpdate.forceUpdate) {
+            dismissUpdateForSession(nativeAppUpdate.latestVersion);
+            setNativeUpdateDismissed(true);
+          }
+        }}
+      />
       {updateAvailable && !activeCustomer && !isGuestMode && (
         <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:w-96 z-50 rounded-2xl bg-brand text-white border border-amber-400/50 shadow-2xl p-3.5 flex items-center justify-between gap-3">
           <span className="text-xs font-semibold text-amber-200">

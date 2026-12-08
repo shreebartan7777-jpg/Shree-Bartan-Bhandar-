@@ -1,5 +1,7 @@
 import React from 'react';
 import {
+  ArrowUpCircle,
+  ExternalLink,
   Headphones,
   Info,
   Mail,
@@ -11,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import {useLanguage} from '../context/LanguageContext';
+import type {AppStoreUpdateInfo} from '../lib/appUpdate';
 import type {ShopProfile} from '../types/database';
 
 export const APP_SUPPORT_EMAIL = 'shreebartan7777@gmail.com';
@@ -23,12 +26,14 @@ interface AboutModalProps {
   open: boolean;
   onClose: () => void;
   shopProfile: ShopProfile | null;
+  nativeUpdate?: AppStoreUpdateInfo | null;
 }
 
 export const AboutModal: React.FC<AboutModalProps> = ({
   open,
   onClose,
   shopProfile,
+  nativeUpdate = null,
 }) => {
   const {lang, pick} = useLanguage();
 
@@ -146,6 +151,37 @@ export const AboutModal: React.FC<AboutModalProps> = ({
               </span>
             )}
           </div>
+
+          {nativeUpdate && (
+            <a
+              href={nativeUpdate.storeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-xl bg-emerald-50 border border-emerald-200 hover:bg-emerald-100/70 transition-colors p-3.5 flex items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ArrowUpCircle className="w-5 h-5 text-emerald-700 shrink-0" />
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-emerald-900">
+                    {pick(
+                      `नया अपडेट उपलब्ध (${nativeUpdate.latestVersion})`,
+                      `New Update Available (${nativeUpdate.latestVersion})`
+                    )}
+                  </div>
+                  <div className="text-[11px] text-emerald-700">
+                    {pick(
+                      'बेहतर अनुभव के लिए ऐप अपडेट करें',
+                      'Tap to update to the latest version'
+                    )}
+                  </div>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 text-white px-2.5 py-1.5 text-[11px] font-bold shrink-0">
+                <span>{pick('अपडेट करें', 'Update')}</span>
+                <ExternalLink className="w-3 h-3" />
+              </span>
+            </a>
+          )}
 
           {/* 4. Email ID */}
           <a

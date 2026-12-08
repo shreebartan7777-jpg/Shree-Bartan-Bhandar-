@@ -18,12 +18,21 @@ export default defineConfig(() => {
   }).formatToParts(now);
   const part = (type: string) =>
     istParts.find((p) => p.type === type)?.value || '00';
-  const appVersion = `v1.${part('year')}.${part('month')}${part('day')}-${part('hour')}${part('minute')}`;
+  const rawEnvVersion = String(process.env.VITE_APP_VERSION || '').trim();
+  const appVersion = rawEnvVersion
+    ? rawEnvVersion.startsWith('v') || rawEnvVersion.startsWith('V')
+      ? `v${rawEnvVersion.slice(1)}`
+      : `v${rawEnvVersion}`
+    : `v1.${part('year')}.${part('month')}${part('day')}-${part('hour')}${part('minute')}`;
+  const rawEnvCode = Number(process.env.VITE_APP_VERSION_CODE || 0);
+  const appVersionCode =
+    Number.isFinite(rawEnvCode) && rawEnvCode > 0 ? Math.floor(rawEnvCode) : 0;
   const appBuildDate = `${part('day')}/${part('month')}/${part('year')}`;
 
   return {
     define: {
       __APP_VERSION__: JSON.stringify(appVersion),
+      __APP_VERSION_CODE__: JSON.stringify(appVersionCode),
       __APP_BUILD_DATE__: JSON.stringify(appBuildDate),
     },
     plugins: [
