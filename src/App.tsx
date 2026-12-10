@@ -261,6 +261,13 @@ function parseInitialDeepLink(): DeepLinkTarget {
   return parseDeepLinkFromLocation(window.location.search, window.location.hash);
 }
 
+function isDirectProductDeepLink(deep: DeepLinkTarget): boolean {
+  return Boolean(
+    (deep.productId && /^[A-Za-z0-9_-]{1,64}$/.test(deep.productId)) ||
+      deep.productName
+  );
+}
+
 export default function App() {
   const {updateAvailable, applyUpdate, dismissUpdate} =
     useServiceWorkerRegistration();
@@ -294,7 +301,8 @@ export default function App() {
     const sess = getActiveSession();
     const cachedShop = getCachedShopProfile();
     const catalogOn = cachedShop?.show_catalog !== false;
-    if (!sess && catalogOn && isNativeApp()) {
+    const deep = parseInitialDeepLink();
+    if (!sess && catalogOn && (isNativeApp() || isDirectProductDeepLink(deep))) {
       return 'catalog';
     }
     if (sess?.phone10 && catalogOn && isLedgerHiddenEnabled(sess.phone10)) {
@@ -302,7 +310,27 @@ export default function App() {
     }
     return 'ledger';
   });
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(() => {
+    const deep = parseInitialDeepLink();
+    if (!deep.productId) return null;
+    const cachedMatch = getCachedProducts().find(
+      (p) => String(p.id) === deep.productId && !isPaymentQrProduct(p)
+    );
+    return cachedMatch || null;
+  });
+  const [deepLinkProductLoading, setDeepLinkProductLoading] = useState<boolean>(
+    () => {
+      const deep = parseInitialDeepLink();
+      if (!isDirectProductDeepLink(deep)) return false;
+      if (deep.productId) {
+        const cachedMatch = getCachedProducts().find(
+          (p) => String(p.id) === deep.productId && !isPaymentQrProduct(p)
+        );
+        if (cachedMatch) return false;
+      }
+      return true;
+    }
+  );
   const [catalogSearch, setCatalogSearch] = useState('');
   const [catalogCategory, setCatalogCategory] = useState<string>(
     CATALOG_ALL_CATEGORY_KEY
@@ -343,11 +371,7 @@ export default function App() {
         return true;
       }
       const deep = parseInitialDeepLink();
-      if (
-        !getActiveSession() &&
-        deep.productId &&
-        /^\d{1,20}$/.test(deep.productId)
-      ) {
+      if (!getActiveSession() && isDirectProductDeepLink(deep)) {
         return true;
       }
       return false;
@@ -389,7 +413,9 @@ export default function App() {
   const [ledgerUnlockPromptOpen, setLedgerUnlockPromptOpen] = useState(false);
   const appHiddenAtRef = useRef<number | null>(null);
   const [exitToastVisible, setExitToastVisible] = useState(false);
-  const [splashDone, setSplashDone] = useState(false);
+  const [splashDone, setSplashDone] = useState<boolean>(() =>
+    isDirectProductDeepLink(parseInitialDeepLink())
+  );
   const [permissionsPromptOpen, setPermissionsPromptOpen] = useState<boolean>(
     () => !isPermissionsPromptDismissed()
   );
@@ -867,8 +893,14 @@ export default function App() {
           void findAndOpenProductTarget({
             productId: deep.productId,
             productName: deep.productName,
+          }).finally(() => {
+            setDeepLinkProductLoading(false);
           });
+        } else {
+          setDeepLinkProductLoading(false);
         }
+      } else {
+        setDeepLinkProductLoading(false);
       }
     } else if (isExitGuardState(window.history.state)) {
       ensureBaseLedgerOnTop(false);
@@ -2583,7 +2615,17 @@ export default function App() {
             : 'pb-8'
         }`}
       >
-        {isCatalogEnabled && selectedProduct ? (
+        {isCatalogEnabled && !selectedProduct && deepLinkProductLoading ? (
+          <div className="max-w-3xl mx-auto py-4 space-y-4 animate-pulse">
+            <div className="aspect-[4/3] w-full rounded-2xl bg-slate-200/80" />
+            <div className="space-y-2.5 px-1">
+              <div className="h-6 w-3/4 rounded-lg bg-slate-200/90" />
+              <div className="h-5 w-1/3 rounded-lg bg-amber-200/70" />
+              <div className="h-4 w-full rounded-lg bg-slate-200/70" />
+              <div className="h-4 w-5/6 rounded-lg bg-slate-200/70" />
+            </div>
+          </div>
+        ) : isCatalogEnabled && selectedProduct ? (
           <div key={`pdp-${selectedProduct.id}`} className="animate-sbb-view-enter">
             <ProductDetailView
               product={selectedProduct}
@@ -2824,7 +2866,7 @@ export default function App() {
 
   return (
     <>
-      <SplashIntro onFinish={() => setSplashDone(true)} />
+      {!splashDone && <SplashIntro onFinish={() => setSplashDone(true)} />}
       {activeCustomer && biometricLocked ? (
         <BiometricLockScreen
           shopName={shopName}
