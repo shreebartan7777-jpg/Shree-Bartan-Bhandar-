@@ -303,7 +303,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
           ]
         : [
             ...(productShareUrl ? [productShareUrl, ''] : []),
-            `नमस्ते ${shopName}, मुझे यह बर्तन ऑर्डर करना है:`,
+            `नमस्ते ${shopName}, मुझे इस बर्तन के बारे में जानकारी चाहिए:`,
             `• प्रोडक्ट ID: #${product.id}`,
             `• उत्पाद: ${orderProductLabel}`,
             `• मात्रा: ${quantity} ${product.unit || 'Pcs'}`,
@@ -650,7 +650,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                   >
                     <Lock className="w-4 h-4" />
                     <span>
-                      {pick('WhatsApp ऑर्डर लॉक है', 'WhatsApp Order Locked')}
+                      {pick('WhatsApp पूछताछ लॉक है', 'WhatsApp Enquiry Locked')}
                     </span>
                   </button>
                 ) : (
@@ -662,11 +662,17 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
                   >
                     <MessageCircle className="w-4 h-4" />
                     <span>
-                      {pick('WhatsApp पर ऑर्डर करें', 'Order on WhatsApp')}
+                      {pick('WhatsApp पर पूछताछ करें', 'Enquire on WhatsApp')}
                     </span>
                   </a>
                 )}
               </div>
+              <p className="mt-2.5 text-[11px] text-slate-500 text-center">
+                {pick(
+                  'यह दुकान का डिजिटल कैटलॉग है — खरीदारी व भुगतान सीधे दुकान पर होता है (कोई इन-ऐप पेमेंट नहीं)।',
+                  'Digital store catalog — purchases & payments are completed offline at our shop (no in-app checkout).'
+                )}
+              </p>
             </div>
           </div>
 
@@ -949,7 +955,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
             >
               <Lock className="w-4 h-4" />
               <span>
-                {pick('WhatsApp ऑर्डर लॉक है', 'WhatsApp Order Locked')}
+                {pick('WhatsApp पूछताछ लॉक है', 'WhatsApp Enquiry Locked')}
               </span>
             </button>
           ) : (
@@ -961,7 +967,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
             >
               <MessageCircle className="w-4 h-4" />
               <span>
-                {pick('WhatsApp ऑर्डर', 'WhatsApp Order')} (
+                {pick('WhatsApp पूछताछ', 'WhatsApp Enquiry')} (
                 {formatINR(pricing.sellingPrice * quantity)})
               </span>
             </a>

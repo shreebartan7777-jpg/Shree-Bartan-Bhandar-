@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   CheckCircle2,
   ExternalLink,
+  Eye,
   Loader2,
   MapPin,
   MessageCircle,
@@ -25,7 +26,9 @@ import {
 import {
   checkWhatsAppLoginStatus,
   consumeWhatsAppLogin,
+  fetchDemoAuthConfig,
   isSafeWhatsAppUrl,
+  loginAsDemoReviewer,
   startWhatsAppLogin,
   type WhatsAppStartConfiguredResponse,
   type WhatsAppStartUnconfiguredResponse,
@@ -89,8 +92,27 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const activeWaSessionIdRef = useRef<string | null>(null);
   const isMountedRef = useRef(true);
 
+  // Isolated Demo Account Login (for app preview & store review without OTP)
+  const [demoConfig, setDemoConfig] = useState<{
+    enabled: boolean;
+    pinRequired: boolean;
+  }>({enabled: true, pinRequired: false});
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [demoError, setDemoError] = useState('');
+  const [demoPinModalOpen, setDemoPinModalOpen] = useState(false);
+  const [demoPinInput, setDemoPinInput] = useState('');
+
   useEffect(() => {
     isMountedRef.current = true;
+    void fetchDemoAuthConfig()
+      .then((cfg) => {
+        if (isMountedRef.current) {
+          setDemoConfig(cfg);
+        }
+      })
+      .catch(() => {
+        // Keep default enabled fallback if config fetch fails transiently
+      });
     return () => {
       isMountedRef.current = false;
     };
@@ -265,6 +287,57 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       setWaStarting(false);
     }
   }, [pick]);
+
+  const executeDemoLogin = useCallback(
+    async (submittedPin?: string) => {
+      setDemoError('');
+      setDemoLoading(true);
+      try {
+        const res = await loginAsDemoReviewer(submittedPin);
+        if (!isMountedRef.current) return;
+        const phone10 = normalizePhone10(res.phone10) || '0000000000';
+        const customers = Array.isArray(res.customers) ? res.customers : [];
+        if (customers.length === 0) {
+          throw new Error(
+            pick(
+              'डेमो खाता उपलब्ध नहीं है। कृपया पुनः प्रयास करें।',
+              'Demo account is currently unavailable. Please try again.'
+            )
+          );
+        }
+        setDemoPinModalOpen(false);
+        setDemoPinInput('');
+        onLoginSuccess(customers[0], customers, phone10);
+      } catch (err) {
+        if (!isMountedRef.current) return;
+        setDemoError(
+          toSafeCustomerError(
+            err,
+            pick(
+              'डेमो लॉगिन शुरू नहीं हो सका। कृपया पुनः प्रयास करें।',
+              'Could not start demo login. Please try again.'
+            )
+          )
+        );
+      } finally {
+        if (isMountedRef.current) {
+          setDemoLoading(false);
+        }
+      }
+    },
+    [onLoginSuccess, pick]
+  );
+
+  const handleDemoLoginClick = useCallback(() => {
+    hapticTap();
+    setDemoError('');
+    if (demoConfig.pinRequired) {
+      setDemoPinInput('');
+      setDemoPinModalOpen(true);
+      return;
+    }
+    void executeDemoLogin();
+  }, [demoConfig.pinRequired, executeDemoLogin]);
 
   const finalizeVerifiedWhatsAppSession = useCallback(
     async (session: WhatsAppStartConfiguredResponse) => {
@@ -481,8 +554,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             </h2>
             <p className="mt-3 text-sm sm:text-base text-slate-300 leading-relaxed">
               {pick(
-                'अपना उधार व जमा हिसाब देखें, PDF स्टेटमेंट डाउनलोड करें, UPI से भुगतान करें और नए बर्तनों की कीमत देखकर सीधे WhatsApp ऑर्डर करें।',
-                'Check your credit and deposits, download PDF statements, pay via UPI, and browse utensils to order directly on WhatsApp.'
+                'अपना उधार व जमा हिसाब देखें, PDF स्टेटमेंट डाउनलोड करें और दुकान के नए बर्तनों का कैटलॉग व कीमतें देखें।',
+                'Check your credit and deposit ledger, download PDF statements, and browse our in-store utensils catalog and prices.'
               )}
             </p>
             <div className="mt-6 pt-5 border-t border-white/15 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs sm:text-sm text-slate-300">
@@ -595,7 +668,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   hapticTap();
                   onEnterGuestMode();
                 }}
-                disabled={loading || waStarting}
+                disabled={loading || waStarting || demoLoading}
                 className="mt-3 w-full min-h-[48px] rounded-xl bg-brand-surface hover:bg-amber-50 border border-amber-300/90 text-brand px-4 py-2.5 flex items-center justify-center gap-2 shadow-2xs active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60"
               >
                 <ShoppingBag className="w-4 h-4 text-amber-700 shrink-0" />
@@ -606,6 +679,39 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   )}
                 </span>
               </button>
+            )}
+
+            {demoConfig.enabled && (
+              <div className="mt-2.5">
+                <button
+                  type="button"
+                  onClick={handleDemoLoginClick}
+                  disabled={loading || waStarting || demoLoading}
+                  className="w-full min-h-[44px] rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 px-4 py-2.5 flex items-center justify-center gap-2 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-60"
+                >
+                  {demoLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-brand shrink-0" />
+                  ) : (
+                    <Eye className="w-4 h-4 text-brand shrink-0" />
+                  )}
+                  <span className="text-xs sm:text-sm font-semibold">
+                    {demoLoading
+                      ? pick('डेमो खाता खुल रहा है...', 'Opening demo ledger...')
+                      : pick(
+                          'डेमो खाता देखें (Demo Login)',
+                          'Try Demo Account (No OTP)'
+                        )}
+                  </span>
+                </button>
+                {demoError && !demoPinModalOpen && (
+                  <p
+                    role="alert"
+                    className="mt-2 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700"
+                  >
+                    {demoError}
+                  </p>
+                )}
+              </div>
             )}
 
             <div className="mt-5 pt-4 border-t border-slate-100 flex items-start gap-2 text-[11px] text-slate-500 leading-relaxed">
@@ -854,6 +960,55 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                 </div>
               </div>
             ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* Optional Demo PIN Modal (only shown if DEMO_REVIEW_PIN is configured on server) */}
+      {demoPinModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-slate-900">
+                {pick('डेमो खाता पिन दर्ज करें', 'Enter Demo Review PIN')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setDemoPinModalOpen(false);
+                  setDemoError('');
+                }}
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                aria-label={pick('बंद करें', 'Close')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <input
+              type="password"
+              inputMode="numeric"
+              value={demoPinInput}
+              onChange={(e) => setDemoPinInput(e.target.value)}
+              placeholder={pick('डेमो पिन', 'Demo PIN')}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
+            />
+            {demoError && (
+              <p
+                role="alert"
+                className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700"
+              >
+                {demoError}
+              </p>
+            )}
+            <button
+              type="button"
+              disabled={demoLoading || !demoPinInput.trim()}
+              onClick={() => void executeDemoLogin(demoPinInput.trim())}
+              className="w-full min-h-[44px] rounded-xl bg-brand hover:bg-brand-hover disabled:opacity-60 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {demoLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>{pick('डेमो खाता खोलें', 'Open Demo Account')}</span>
+            </button>
           </div>
         </div>
       )}

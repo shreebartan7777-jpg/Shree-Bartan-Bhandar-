@@ -130,12 +130,12 @@ export const GuestMenuModal: React.FC<GuestMenuModalProps> = ({
         <div className="p-5 overflow-y-auto space-y-4">
           {view === 'menu' ? (
             <>
-              {/* Primary Login Option -> Opens Shopkeeper Contact View */}
+              {/* Primary Login Option -> Opens Login & Demo Account Screen */}
               <button
                 type="button"
                 onClick={() => {
                   hapticTap();
-                  setView('contactLogin');
+                  onGoToLogin();
                 }}
                 className="w-full rounded-2xl bg-gradient-to-br from-brand to-brand-deep hover:brightness-110 active:scale-[0.99] transition-all text-left p-4 shadow-sm border border-amber-400/30 flex items-center gap-3.5 cursor-pointer"
               >
@@ -144,16 +144,40 @@ export const GuestMenuModal: React.FC<GuestMenuModalProps> = ({
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm sm:text-base font-bold text-white leading-snug">
-                    {pick('ग्राहक लॉगिन (खाता बही)', 'Customer Login (Ledger)')}
+                    {pick(
+                      'ग्राहक लॉगिन / डेमो खाता',
+                      'Customer Login / Demo Account'
+                    )}
                   </div>
                   <div className="mt-0.5 text-xs text-amber-100/90 leading-snug">
                     {pick(
-                      'खाता जुड़वाने व लॉगिन के लिए दुकानदार से संपर्क करें',
-                      'Contact shopkeeper to link account & login'
+                      'WhatsApp लॉगिन करें या 1-टैप डेमो खाता बही देखें',
+                      'Sign in via WhatsApp or preview 1-tap Demo Ledger'
                     )}
                   </div>
                 </div>
                 <ChevronRight className="w-5 h-5 text-amber-300 shrink-0" />
+              </button>
+
+              {/* Link new account via Shopkeeper */}
+              <button
+                type="button"
+                onClick={() => {
+                  hapticTap();
+                  setView('contactLogin');
+                }}
+                className="w-full rounded-xl bg-amber-50/80 hover:bg-amber-50 border border-amber-200/80 px-3.5 py-2.5 text-left flex items-center justify-between gap-2.5 cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Store className="w-4 h-4 text-brand shrink-0" />
+                  <span className="text-xs font-semibold text-slate-800 truncate">
+                    {pick(
+                      'नया खाता जुड़वाने के लिए दुकानदार से संपर्क करें',
+                      'New customer? Contact shopkeeper to link account'
+                    )}
+                  </span>
+                </div>
+                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               </button>
 
               {/* Language Switcher */}
