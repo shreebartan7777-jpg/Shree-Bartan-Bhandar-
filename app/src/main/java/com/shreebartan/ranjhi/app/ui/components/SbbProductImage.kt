@@ -1,6 +1,7 @@
 package com.shreebartan.ranjhi.app.ui.components
 
 import android.content.Context
+import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import coil.Coil
 import coil.ImageLoader
 import coil.compose.AsyncImage
+import coil.decode.GifDecoder
+import coil.decode.ImageDecoderDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.request.CachePolicy
@@ -57,15 +60,15 @@ object SbbImageLoaderConfig {
         if (!initialized.compareAndSet(false, true)) return
         val appContext = context.applicationContext
         val okHttp = OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
+            .connectTimeout(25, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .writeTimeout(25, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
             .addInterceptor { chain ->
                 val req = chain.request().newBuilder()
-                    .header("Accept", "image/webp,image/png,image/jpeg,image/*;q=0.8")
+                    .header("Accept", "image/gif,image/webp,image/png,image/jpeg,image/*;q=0.8")
                     .header("User-Agent", "ShreeBartanBhandar-Android/2.0")
                     .build()
                 chain.proceed(req)
@@ -74,6 +77,13 @@ object SbbImageLoaderConfig {
 
         val imageLoader = ImageLoader.Builder(appContext)
             .okHttpClient(okHttp)
+            .components {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    add(ImageDecoderDecoder.Factory())
+                } else {
+                    add(GifDecoder.Factory())
+                }
+            }
             .memoryCache {
                 MemoryCache.Builder(appContext)
                     .maxSizePercent(0.25)
@@ -82,7 +92,7 @@ object SbbImageLoaderConfig {
             .diskCache {
                 DiskCache.Builder()
                     .directory(File(appContext.cacheDir, "sbb_image_cache"))
-                    .maxSizeBytes(100L * 1024L * 1024L)
+                    .maxSizeBytes(120L * 1024L * 1024L)
                     .build()
             }
             .respectCacheHeaders(false)
@@ -94,10 +104,12 @@ object SbbImageLoaderConfig {
 }
 
 /**
- * Reliable product image loader:
+ * Reliable product & banner image loader:
  * - Normalizes URLs (http -> https, relative paths).
- * - Optionally tries lightweight Cloudinary thumbnail first, then AUTOMATICALLY falls back
- *   to the untouched original URL if the thumbnail fails for any reason.
+ * - Full animated GIF support (ImageDecoder on Android 9+, GifDecoder on Android 7-8) with
+ *   crossfade disabled on GIFs so animated drawables render smoothly without blanking.
+ * - Optionally tries lightweight Cloudinary thumbnail first for static photos, then AUTOMATICALLY
+ *   falls back to the untouched original URL if the thumbnail fails for any reason.
  * - Auto-retries once on transient network errors and shows a clean loading indicator / fallback.
  */
 @Composable
@@ -126,8 +138,9 @@ fun SbbProductImage(
 
     var urlIndex by remember(normalizedList) { mutableIntStateOf(0) }
     val normalizedOriginal = normalizedList.getOrNull(urlIndex)
-    val thumbnailCandidate = remember(normalizedOriginal, useThumbnail, thumbnailWidthPx) {
-        if (useThumbnail && normalizedOriginal != null) {
+    val isAnimated = remember(normalizedOriginal) { FormatUtils.isAnimatedImageUrl(normalizedOriginal) }
+    val thumbnailCandidate = remember(normalizedOriginal, useThumbnail, thumbnailWidthPx, isAnimated) {
+        if (useThumbnail && !isAnimated && normalizedOriginal != null) {
             FormatUtils.getCatalogThumbnailUrl(normalizedOriginal, widthPx = thumbnailWidthPx)
         } else {
             normalizedOriginal
@@ -141,21 +154,25 @@ fun SbbProductImage(
 
     val activeUrl = if (fallbackToOriginal) normalizedOriginal else thumbnailCandidate
 
-    val request = remember(activeUrl, retryCount, useThumbnail, thumbnailWidthPx) {
+    val request = remember(activeUrl, retryCount, useThumbnail, thumbnailWidthPx, isAnimated) {
         activeUrl?.let { target ->
             ImageRequest.Builder(context)
                 .data(target)
                 .apply {
-                    if (useThumbnail) {
+                    if (useThumbnail && !isAnimated) {
                         size(thumbnailWidthPx)
                     } else {
                         size(Size.ORIGINAL)
+                    }
+                    if (isAnimated) {
+                        crossfade(false)
+                    } else {
+                        crossfade(true)
                     }
                     if (retryCount > 0) {
                         setParameter("sbb_retry", retryCount, memoryCacheKey = null)
                     }
                 }
-                .crossfade(true)
                 .diskCachePolicy(CachePolicy.ENABLED)
                 .memoryCachePolicy(CachePolicy.ENABLED)
                 .build()

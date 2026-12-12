@@ -118,7 +118,10 @@ fun LoginScreen(
                 .background(SbbColors.BrandMaroon)
         ) {
             val remoteHero = if (shopProfile?.showHeaderImage != false) {
-                shopProfile?.headerImageUrl?.trim()?.takeIf { it.isNotBlank() }
+                listOfNotNull(
+                    shopProfile?.headerImageUrl,
+                    shopProfile?.headerAnimationUrl
+                ).firstOrNull { it.isNotBlank() }?.trim()
             } else {
                 null
             }
@@ -127,8 +130,7 @@ fun LoginScreen(
                     url = remoteHero,
                     contentDescription = shopName,
                     contentScale = ContentScale.Crop,
-                    useThumbnail = true,
-                    thumbnailWidthPx = 900,
+                    useThumbnail = false,
                     darkSurface = true,
                     modifier = Modifier
                         .matchParentSize()

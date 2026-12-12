@@ -162,7 +162,10 @@ class SbbApiClient(
 
     suspend fun fetchShopProfile(): Result<ShopProfile?> = withContext(Dispatchers.IO) {
         runCatching {
-            val req = buildRequest("/api/shop/profile").get().build()
+            val req = buildRequest("/api/shop/profile")
+                .header("Cache-Control", "no-cache")
+                .get()
+                .build()
             client.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) error("HTTP ${res.code}")
                 val body = res.body?.string().orEmpty()
@@ -184,7 +187,10 @@ class SbbApiClient(
 
     suspend fun fetchInStockProducts(): Result<List<Product>> = withContext(Dispatchers.IO) {
         runCatching {
-            val req = buildRequest("/api/shop/products").get().build()
+            val req = buildRequest("/api/shop/products")
+                .header("Cache-Control", "no-cache")
+                .get()
+                .build()
             client.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) error("HTTP ${res.code}")
                 val body = res.body?.string().orEmpty()

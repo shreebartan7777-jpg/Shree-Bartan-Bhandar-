@@ -276,11 +276,14 @@ fun CatalogTab(
         state.recentlyViewedIds.mapNotNull { byId[it] }
     }
 
-    val promoBannerUrl = listOfNotNull(
-        state.shopProfile?.promoBannerUrl,
-        state.shopProfile?.bannerUrl
-    ).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-    val showPromo = state.shopProfile?.showPromoBanner != false && promoBannerUrl.isNotEmpty()
+    val headerBannerUrl = remember(state.shopProfile) {
+        if (state.shopProfile?.showHeaderImage == false) ""
+        else listOfNotNull(
+            state.shopProfile?.headerImageUrl,
+            state.shopProfile?.headerAnimationUrl
+        ).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+    }
+    val showHeaderBanner = headerBannerUrl.isNotEmpty()
 
     val pageSize = 24
     val listState = rememberLazyListState()
@@ -316,8 +319,8 @@ fun CatalogTab(
 
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
             .fillMaxSize()
             .background(SbbColors.BrandSurface)
@@ -358,22 +361,32 @@ fun CatalogTab(
             }
         }
 
-        // Promo Banner
-        if (showPromo) {
-            item(key = "catalog_promo_banner") {
+        // Shop Header Banner (GIF or Image)
+        if (showHeaderBanner) {
+            item(key = "catalog_header_banner") {
+                val headerAspect = if (FormatUtils.isAnimatedImageUrl(headerBannerUrl)) {
+                    2.35f
+                } else {
+                    1080f / 422f
+                }
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, SbbColors.Slate200),
+                    colors = CardDefaults.cardColors(containerColor = SbbColors.BrandMaroon),
+                    border = BorderStroke(1.dp, SbbColors.BrandMaroonBorder),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clickable(onClick = onPromoBannerClick)
+                        .aspectRatio(headerAspect)
+                        .heightIn(max = 155.dp)
+                        .testTag("catalog_header_banner")
                 ) {
                     SbbProductImage(
-                        url = promoBannerUrl,
-                        contentDescription = lang.pick("विशेष ऑफर", "Special Offer"),
+                        url = headerBannerUrl,
+                        contentDescription = state.shopProfile?.shopName ?: lang.pick("दुकान बैनर", "Shop Banner"),
                         contentScale = ContentScale.Crop,
                         useThumbnail = false,
+                        darkSurface = true,
+                        showRetryOnError = true,
+                        retryLabel = lang.pick("पुनः प्रयास करें", "Retry"),
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -885,7 +898,7 @@ fun CatalogTab(
             ) { _, pair ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     pair.forEach { product ->
                         CatalogProductCard(
@@ -939,7 +952,7 @@ fun CatalogProductCard(
     val localizedName = remember(product, lang) { BilingualCatalog.localizeCatalogText(product.name, lang) }
 
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = SbbColors.PureWhite),
         border = BorderStroke(1.dp, SbbColors.Slate200),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
@@ -951,7 +964,7 @@ fun CatalogProductCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1f)
+                    .height(110.dp)
                     .background(SbbColors.WarmCardBg)
             ) {
                 SbbProductImage(
@@ -960,25 +973,25 @@ fun CatalogProductCard(
                     contentDescription = localizedName,
                     contentScale = ContentScale.Crop,
                     useThumbnail = true,
-                    thumbnailWidthPx = 440,
-                    placeholderIconSize = 54.dp,
+                    thumbnailWidthPx = 360,
+                    placeholderIconSize = 42.dp,
                     modifier = Modifier.fillMaxSize()
                 )
 
                 if (pricing.hasDiscount && pricing.savingsPercent > 0) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(7.dp),
                         color = SbbColors.Emerald700,
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(8.dp)
+                            .padding(6.dp)
                     ) {
                         Text(
                             text = "${pricing.savingsPercent}% OFF",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                         )
                     }
                 }
@@ -989,18 +1002,18 @@ fun CatalogProductCard(
                         color = Color.Black.copy(alpha = 0.68f),
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .padding(start = 7.dp, bottom = 7.dp, end = if (images.size > 1) 44.dp else 7.dp)
+                            .padding(start = 5.dp, bottom = 5.dp, end = if (images.size > 1) 40.dp else 5.dp)
                     ) {
                         Text(
                             text = sizeOptions.badgeText,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 }
@@ -1011,23 +1024,23 @@ fun CatalogProductCard(
                         color = Color.Black.copy(alpha = 0.62f),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(7.dp)
+                            .padding(5.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Collections,
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(12.dp)
+                                modifier = Modifier.size(11.dp)
                             )
                             Text(
                                 text = "${images.size}",
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 ),
                                 color = Color.White
@@ -1042,28 +1055,29 @@ fun CatalogProductCard(
                     color = SbbColors.PureWhite.copy(alpha = 0.92f),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(34.dp)
+                        .padding(5.dp)
+                        .size(32.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                             contentDescription = lang.pick("पसंदीदा", "Favorite"),
                             tint = if (isFavorite) SbbColors.Rose600 else SbbColors.Slate500,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                 }
             }
 
             Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     text = localizedName,
                     style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 15.sp,
+                        fontSize = 13.5.sp,
+                        lineHeight = 17.sp,
                         fontWeight = FontWeight.Bold
                     ),
                     color = SbbColors.InkPrimary,
@@ -1079,7 +1093,7 @@ fun CatalogProductCard(
                 if (metaParts.isNotEmpty()) {
                     Text(
                         text = metaParts.joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                         color = SbbColors.Slate500,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1087,12 +1101,13 @@ fun CatalogProductCard(
                 }
 
                 if (pricing.isApproxRange) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
                             text = "${FormatUtils.formatPriceRange(pricing.rangeMinPrice, pricing.rangeMaxPrice)} ${lang.pick("(लगभग)", "(Approx.)")}",
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontFamily = SbbMonoFontFamily,
-                                fontSize = 13.sp,
+                                fontSize = 12.5.sp,
+                                lineHeight = 16.sp,
                                 fontWeight = FontWeight.ExtraBold
                             ),
                             color = SbbColors.BrandMaroon,
@@ -1101,7 +1116,7 @@ fun CatalogProductCard(
                         )
                         Text(
                             text = lang.pick("अनुमानित रेट — सही रेट हेतु संपर्क करें", "Approx. rate — contact to confirm"),
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                             color = SbbColors.Slate500,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -1110,13 +1125,13 @@ fun CatalogProductCard(
                 } else if (pricing.sellingPrice > 0) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
                             text = FormatUtils.formatINR(pricing.sellingPrice),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontFamily = SbbMonoFontFamily,
-                                fontSize = 16.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.ExtraBold
                             ),
                             color = SbbColors.BrandMaroon
@@ -1126,6 +1141,7 @@ fun CatalogProductCard(
                                 text = FormatUtils.formatINR(pricing.mrp),
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontFamily = SbbMonoFontFamily,
+                                    fontSize = 11.sp,
                                     textDecoration = TextDecoration.LineThrough
                                 ),
                                 color = SbbColors.Slate500
@@ -1134,20 +1150,20 @@ fun CatalogProductCard(
                     }
                 } else {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = RoundedCornerShape(7.dp),
                         color = SbbColors.Emerald50,
                         border = BorderStroke(0.8.dp, SbbColors.Emerald700.copy(alpha = 0.35f))
                     ) {
                         Text(
                             text = lang.pick("आज के रेट के लिए WhatsApp करें", "WhatsApp for latest rate"),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.sp,
+                                fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = SbbColors.Emerald700,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                         )
                     }
                 }
@@ -1157,18 +1173,18 @@ fun CatalogProductCard(
                         shape = RoundedCornerShape(6.dp),
                         color = SbbColors.Crimson50,
                         border = BorderStroke(0.8.dp, Color(0xFFEA580C)),
-                        modifier = Modifier.padding(top = 2.dp)
+                        modifier = Modifier.padding(top = 1.dp)
                     ) {
                         Text(
                             text = lang.pick("💵 केवल नकद (उधार उपलब्ध नहीं)", "💵 Cash Only (No Credit)"),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = Color(0xFFC2410C),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                         )
                     }
                 }

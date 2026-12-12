@@ -110,6 +110,7 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.coil.compose)
+    implementation(libs.coil.gif)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(platform(libs.firebase.bom))

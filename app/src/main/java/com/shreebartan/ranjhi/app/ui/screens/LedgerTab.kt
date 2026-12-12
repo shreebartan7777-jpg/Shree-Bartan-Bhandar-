@@ -201,6 +201,7 @@ fun LedgerTab(
         if (shopProfile?.showHeaderImage == false) ""
         else listOfNotNull(
             shopProfile?.headerImageUrl,
+            shopProfile?.headerAnimationUrl,
             if (shopProfile?.showLogo == false) null else shopProfile?.logoUrl
         ).firstOrNull { it.isNotBlank() }?.trim().orEmpty()
     }
@@ -233,14 +234,23 @@ fun LedgerTab(
                 ) {
                     Column {
                         if (headerImageUrl.isNotEmpty()) {
+                            val headerAspect = if (FormatUtils.isAnimatedImageUrl(headerImageUrl)) {
+                                2.35f
+                            } else {
+                                1080f / 422f
+                            }
                             SbbProductImage(
                                 url = headerImageUrl,
                                 contentDescription = shopName,
                                 contentScale = ContentScale.Crop,
                                 useThumbnail = false,
+                                darkSurface = true,
+                                showRetryOnError = true,
+                                retryLabel = lang.pick("पुनः प्रयास करें", "Retry"),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .aspectRatio(1080f / 422f)
+                                    .aspectRatio(headerAspect)
+                                    .heightIn(max = 155.dp)
                             )
                         }
                         if (liveAnnouncement.isNotEmpty()) {
@@ -806,14 +816,48 @@ fun LedgerTab(
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
                             .then(if (promoClickable) Modifier.clickable(onClick = onPromoClick) else Modifier)
+                            .testTag("ledger_promo_banner")
                     ) {
-                        SbbProductImage(
-                            url = promoBannerUrl,
-                            contentDescription = lang.pick("विशेष ऑफर बैनर", "Promo Banner"),
-                            contentScale = ContentScale.Crop,
-                            useThumbnail = false,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            SbbProductImage(
+                                url = promoBannerUrl,
+                                contentDescription = lang.pick("विशेष ऑफर बैनर", "Promo Banner"),
+                                contentScale = ContentScale.Crop,
+                                useThumbnail = false,
+                                showRetryOnError = true,
+                                retryLabel = lang.pick("पुनः प्रयास करें", "Retry"),
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (promoClickable) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = SbbColors.BrandMaroon.copy(alpha = 0.90f),
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(10.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = lang.pick("प्रोडक्ट देखें", "View Product"),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = SbbColors.Amber300
+                                        )
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = SbbColors.Amber300,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

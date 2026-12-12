@@ -212,6 +212,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var waCountdownJob: Job? = null
     private var waConsumeJob: Job? = null
     private val waPollInFlight = AtomicBoolean(false)
+    private var lastPublicRefreshAtMs: Long = 0L
 
     init {
         FirebasePushManager.ensureNotificationChannel(appContext)
@@ -329,6 +330,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun refreshPublicData() {
+        lastPublicRefreshAtMs = System.currentTimeMillis()
         _uiState.update { it.copy(loadingShop = it.rawProducts.isEmpty()) }
         val profileDef = viewModelScope.async { api.fetchShopProfile() }
         val productsDef = viewModelScope.async { api.fetchInStockProducts() }
@@ -1119,6 +1121,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 activeTab = if (shouldRehideLedger && cur.catalogEnabled) ActiveTab.CATALOG else cur.activeTab,
                 activeModal = null
             )
+        }
+        val now = System.currentTimeMillis()
+        if (now - lastPublicRefreshAtMs >= 5_000L) {
+            viewModelScope.launch {
+                refreshPublicData()
+            }
         }
     }
 

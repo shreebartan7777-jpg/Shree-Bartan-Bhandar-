@@ -353,13 +353,25 @@ object FormatUtils {
         return list.toList()
     }
 
+    private val animatedImageUrlRegex = Regex("""\.gif(\?.*)?$""", RegexOption.IGNORE_CASE)
+
+    fun isAnimatedImageUrl(url: String?): Boolean {
+        val cleaned = url?.trim().orEmpty()
+        if (cleaned.isEmpty()) return false
+        return animatedImageUrlRegex.containsMatchIn(cleaned) ||
+            cleaned.startsWith("data:image/gif", ignoreCase = true)
+    }
+
     /**
      * Returns an optimized thumbnail URL for Cloudinary assets used inside compact catalog grid cards,
-     * while leaving non-Cloudinary, signed, or already-transformed URLs untouched.
+     * while leaving animated GIFs, non-Cloudinary, signed, or already-transformed URLs untouched.
      * Avoids `f_auto` so Android Coil never receives unsupported formats (like AVIF on older APIs).
      */
     fun getCatalogThumbnailUrl(url: String, widthPx: Int = 440): String {
         val normalized = normalizeImageUrl(url) ?: return url.trim()
+        if (isAnimatedImageUrl(normalized)) {
+            return normalized
+        }
         val marker = "/image/upload/"
         val idx = normalized.indexOf(marker)
         if (idx == -1 || !normalized.contains("res.cloudinary.com", ignoreCase = true)) {
