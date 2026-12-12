@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="36dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Crisp white WhatsApp speech-bubble outline with bottom-left tail (green background shows through) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.85"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M12.031,2.6C6.83,2.6 2.6,6.83 2.6,12.03C2.6,13.69 3.04,15.31 3.86,16.74L2.58,21.42L7.39,20.16C8.77,20.91 10.33,21.31 11.91,21.31H11.91C17.11,21.31 21.34,17.08 21.34,11.88C21.34,9.36 20.36,7.00 18.58,5.22C16.81,3.44 14.44,2.6 12.031,2.6Z" />
+    <!-- Crisp white WhatsApp phone handset inside -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M17.25,15.73C17.03,16.35 15.97,16.92 15.46,17.0C14.99,17.07 14.41,17.1 13.76,16.89C13.37,16.77 12.87,16.6 12.23,16.33C9.53,15.16 7.76,12.44 7.63,12.26C7.49,12.08 6.53,10.8 6.53,9.47C6.53,8.15 7.22,7.5 7.47,7.23C7.72,6.96 8.01,6.89 8.19,6.89C8.37,6.89 8.55,6.89 8.71,6.9C8.87,6.91 9.09,6.84 9.31,7.37C9.54,7.9 10.08,9.23 10.14,9.37C10.21,9.5 10.26,9.66 10.17,9.84C10.08,10.02 10.03,10.13 9.9,10.29C9.76,10.44 9.61,10.64 9.49,10.76C9.36,10.89 9.22,11.04 9.37,11.31C9.53,11.58 10.07,12.46 10.88,13.18C11.91,14.1 12.78,14.39 13.05,14.52C13.32,14.66 13.48,14.63 13.63,14.45C13.79,14.27 14.31,13.67 14.49,13.4C14.67,13.13 14.85,13.17 15.09,13.26C15.34,13.35 16.67,14.01 16.94,14.14C17.21,14.28 17.38,14.34 17.45,14.46C17.52,14.57 17.52,15.11 17.25,15.73Z" />
+</vector>
