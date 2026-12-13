@@ -106,6 +106,7 @@ import com.shreebartan.ranjhi.app.data.model.Product
 import com.shreebartan.ranjhi.app.data.model.ShopProfile
 import com.shreebartan.ranjhi.app.data.util.BilingualCatalog
 import com.shreebartan.ranjhi.app.data.util.FormatUtils
+import com.shreebartan.ranjhi.app.ui.components.BrandNameText
 import com.shreebartan.ranjhi.app.ui.components.SbbProductImage
 import com.shreebartan.ranjhi.app.ui.theme.SbbColors
 import com.shreebartan.ranjhi.app.ui.theme.SbbMonoFontFamily
@@ -143,8 +144,7 @@ fun ProductDetailScreen(
     }
     val isRestricted = FormatUtils.isAccountRestricted(customer?.status)
 
-    val shopName = shopProfile?.shopName?.takeIf { it.isNotBlank() }
-        ?: lang.pick("श्री बर्तन भंडार", "Shree Bartan Bhandar")
+    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName)
     val shopPhone = shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
 
     var quantity by remember(product.id) { mutableIntStateOf(1) }
@@ -267,15 +267,14 @@ fun ProductDetailScreen(
                             tint = SbbColors.PureWhite
                         )
                     }
-                    Text(
-                        text = shopName,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        ),
+                    BrandNameText(
+                        shopName = shopName,
+                        primaryFontSize = 19.sp,
+                        subFontSize = 12.sp,
                         color = Color(0xFFFCD34D),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        subColor = Color(0xFFFDE68A),
+                        stacked = false,
+                        maxLines = 2,
                         modifier = Modifier
                             .weight(1f)
                             .padding(end = 12.dp)
@@ -1045,7 +1044,7 @@ fun ProductDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = lang.pick("श्री बर्तन भंडार सेवा आश्वासन", "Shree Bartan Service Assurance"),
+                                text = lang.pick("$shopName सेवा आश्वासन", "$shopName Service Assurance"),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = SbbColors.BrandMaroon
                             )

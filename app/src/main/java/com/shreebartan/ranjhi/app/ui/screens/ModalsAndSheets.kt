@@ -113,6 +113,7 @@ import com.shreebartan.ranjhi.app.R
 import com.shreebartan.ranjhi.app.data.model.AppLanguage
 import com.shreebartan.ranjhi.app.data.model.Customer
 import com.shreebartan.ranjhi.app.data.model.ShopProfile
+import com.shreebartan.ranjhi.app.ui.components.BrandNameText
 import com.shreebartan.ranjhi.app.data.util.FormatUtils
 import com.shreebartan.ranjhi.app.ui.theme.SbbColors
 import com.shreebartan.ranjhi.app.ui.util.BiometricHelper
@@ -719,11 +720,12 @@ fun ShopContactDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val shopName = shopProfile?.shopName?.takeIf { it.isNotBlank() }
-        ?: lang.pick("श्री बर्तन भंडार", "Shree Bartan Bhandar")
+    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName)
     val phone = shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
     val address = shopProfile?.address?.takeIf { it.isNotBlank() }
         ?: lang.pick("बड़ा पत्थर, रांझी, JDA मार्केट के पास, जबलपुर (म.प्र.)", "Bada Patthar, Ranjhi, Near JDA Market, Jabalpur (M.P.)")
+    val ownerSubtitle = shopProfile?.ownerName?.trim()
+        ?.takeIf { it.isNotBlank() && !FormatUtils.isLegacyShopName(it) }
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -755,15 +757,19 @@ fun ShopContactDialog(
                                 .clip(CircleShape)
                                 .border(2.dp, SbbColors.RoyalGold, CircleShape)
                         )
-                        Text(
-                            text = shopName,
-                            style = MaterialTheme.typography.titleLarge,
+                        BrandNameText(
+                            shopName = shopName,
+                            primaryFontSize = 21.sp,
+                            subFontSize = 12.sp,
                             color = SbbColors.PureWhite,
+                            subColor = SbbColors.Amber300,
+                            stacked = true,
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             textAlign = TextAlign.Center
                         )
-                        if (!shopProfile?.ownerName.isNullOrBlank()) {
+                        if (ownerSubtitle != null) {
                             Text(
-                                text = shopProfile!!.ownerName!!,
+                                text = ownerSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SbbColors.Amber300
                             )
@@ -892,8 +898,7 @@ fun AboutAppDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val shopName = shopProfile?.shopName?.takeIf { it.isNotBlank() }
-        ?: lang.pick("श्री बर्तन भंडार", "Shree Bartan Bhandar")
+    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName)
     val phone = shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
     val address = shopProfile?.address?.takeIf { it.isNotBlank() }
         ?: lang.pick("बड़ा पत्थर, रांझी, JDA मार्केट के पास, जबलपुर (म.प्र.)", "Bada Patthar, Ranjhi, Near JDA Market, Jabalpur (M.P.)")
@@ -936,10 +941,14 @@ fun AboutAppDialog(
                         .border(2.dp, SbbColors.RoyalGold, CircleShape)
                 )
 
-                Text(
-                    text = shopName,
-                    style = MaterialTheme.typography.titleLarge,
+                BrandNameText(
+                    shopName = shopName,
+                    primaryFontSize = 21.sp,
+                    subFontSize = 12.sp,
                     color = SbbColors.InkPrimary,
+                    subColor = SbbColors.BrandMaroon,
+                    stacked = true,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     textAlign = TextAlign.Center
                 )
 
@@ -966,8 +975,8 @@ fun AboutAppDialog(
 
                 Text(
                     text = lang.pick(
-                        "यह श्री बर्तन भंडार का आधिकारिक डिजिटल खाता बही, PDF स्टेटमेंट, UPI भुगतान एवं बर्तन कैटलॉग Android ऐप है।",
-                        "Official digital ledger, PDF statement, UPI payment & utensils catalog Android app for Shree Bartan Bhandar."
+                        "यह $shopName का आधिकारिक डिजिटल खाता बही, PDF स्टेटमेंट, UPI भुगतान एवं बर्तन कैटलॉग Android ऐप है।",
+                        "Official digital ledger, PDF statement, UPI payment & utensils catalog Android app for $shopName."
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = SbbColors.Slate700,
@@ -979,7 +988,7 @@ fun AboutAppDialog(
                         IntentUtils.sendEmail(
                             context = context,
                             to = supportEmail,
-                            subject = lang.pick("श्री बर्तन भंडार ऐप सहायता", "Shree Bartan Bhandar App Support"),
+                            subject = lang.pick("$shopName ऐप सहायता", "$shopName App Support"),
                             lang = lang
                         )
                     },
@@ -1085,10 +1094,14 @@ fun BiometricLockScreen(
                     .clip(CircleShape)
                     .border(2.dp, SbbColors.RoyalGold, CircleShape)
             )
-            Text(
-                text = shopName,
-                style = MaterialTheme.typography.headlineSmall,
+            BrandNameText(
+                shopName = shopName,
+                primaryFontSize = 23.sp,
+                subFontSize = 12.5.sp,
                 color = SbbColors.PureWhite,
+                subColor = SbbColors.Amber300,
+                stacked = true,
+                horizontalAlignment = Alignment.CenterHorizontally,
                 textAlign = TextAlign.Center
             )
             if (customerName.isNotBlank()) {

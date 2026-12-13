@@ -95,6 +95,7 @@ import com.shreebartan.ranjhi.app.data.model.LedgerBillGroup
 import com.shreebartan.ranjhi.app.data.model.LedgerFilterType
 import com.shreebartan.ranjhi.app.data.model.Transaction
 import com.shreebartan.ranjhi.app.data.util.FormatUtils
+import com.shreebartan.ranjhi.app.ui.components.BrandNameText
 import com.shreebartan.ranjhi.app.ui.components.SbbProductImage
 import com.shreebartan.ranjhi.app.ui.theme.SbbColors
 import com.shreebartan.ranjhi.app.ui.theme.SbbMonoFontFamily
@@ -114,8 +115,7 @@ fun LedgerTab(
     val lang = state.language
     val context = LocalContext.current
     val shopProfile = state.shopProfile
-    val shopName = shopProfile?.shopName?.takeIf { it.isNotBlank() }
-        ?: lang.pick("श्री बर्तन भंडार", "Shree Bartan Bhandar")
+    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName)
     val shopPhone = shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
 
     var filterType by remember(customer.id) { mutableStateOf(LedgerFilterType.ALL) }
@@ -1677,8 +1677,7 @@ fun QrPaymentDialog(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val qrConfig = state.paymentQrConfig
-    val shopName = state.shopProfile?.shopName?.takeIf { it.isNotBlank() }
-        ?: lang.pick("श्री बर्तन भंडार", "Shree Bartan Bhandar")
+    val shopName = FormatUtils.resolveShopDisplayName(state.shopProfile?.shopName)
     val shopPhone = state.shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
     val upiId = qrConfig.upiId ?: "paytm.s3lv4nh@pty"
     val summary = state.ledgerMeta?.allTimeSummary ?: FormatUtils.computeLedgerSummary(state.transactions)
@@ -1705,16 +1704,20 @@ fun QrPaymentDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = lang.pick("QR कोड / UPI भुगतान", "QR Code / UPI Payment"),
                             style = MaterialTheme.typography.titleMedium,
                             color = SbbColors.Amber300
                         )
-                        Text(
-                            text = shopName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.85f)
+                        BrandNameText(
+                            shopName = shopName,
+                            primaryFontSize = 13.5.sp,
+                            subFontSize = 10.sp,
+                            color = Color.White.copy(alpha = 0.92f),
+                            subColor = Color.White.copy(alpha = 0.80f),
+                            stacked = false,
+                            maxLines = 2
                         )
                     }
                     IconButton(onClick = onDismiss) {

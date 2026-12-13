@@ -507,7 +507,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (title.isBlank() && body.isBlank()) return
         val notif = AppNotification(
             id = id,
-            title = title.ifBlank { _uiState.value.language.pick("श्री बर्तन भंडार सूचना", "Shree Bartan Alert") },
+            title = title.ifBlank { _uiState.value.language.pick("${FormatUtils.DEFAULT_BRAND_NAME} सूचना", "${FormatUtils.DEFAULT_BRAND_NAME} Alert") },
             body = body,
             timestampMs = System.currentTimeMillis(),
             type = if (productId != null) "product" else (tab ?: "ledger"),

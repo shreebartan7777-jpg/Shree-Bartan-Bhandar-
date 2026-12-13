@@ -277,8 +277,7 @@ object PdfStatementGenerator {
             }
 
             // --- Prepare Metadata & Pre-Layout Cards for Accurate Page Count ---
-            val shopName = shopProfile?.shopName?.takeIf { it.isNotBlank() }
-                ?: lang.pick("श्री बर्तन भंडार", "Shree Bartan Bhandar")
+            val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName)
             val shopPhone = shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
             val shopAddress = shopProfile?.address?.takeIf { it.isNotBlank() }
                 ?: lang.pick(
@@ -394,7 +393,30 @@ object PdfStatementGenerator {
                 canvas.drawRect(0f, 80.5f, pageWidth.toFloat(), 84f, fillPaint)
 
                 val leftMaxW = contentWidth - 156f
-                canvas.drawText(fitText(shopName, headerTitlePaint, leftMaxW), margin, 31f, headerTitlePaint)
+                val subIdx = shopName.indexOf("& ENTERPRISES", ignoreCase = true)
+                if (subIdx > 0) {
+                    val primaryText = shopName.substring(0, subIdx).trimEnd()
+                    val secondaryText = " " + shopName.substring(subIdx).trim()
+                    val headerTitleSmallPaint = Paint(headerTitlePaint).apply {
+                        textSize = headerTitlePaint.textSize * 0.62f
+                        color = Color.parseColor("#FDE68A")
+                    }
+                    val primaryW = headerTitlePaint.measureText(primaryText)
+                    val remainingW = (leftMaxW - primaryW).coerceAtLeast(0f)
+                    if (remainingW > 24f) {
+                        canvas.drawText(primaryText, margin, 31f, headerTitlePaint)
+                        canvas.drawText(
+                            fitText(secondaryText, headerTitleSmallPaint, remainingW),
+                            margin + primaryW,
+                            31f,
+                            headerTitleSmallPaint
+                        )
+                    } else {
+                        canvas.drawText(fitText(shopName, headerTitlePaint, leftMaxW), margin, 31f, headerTitlePaint)
+                    }
+                } else {
+                    canvas.drawText(fitText(shopName, headerTitlePaint, leftMaxW), margin, 31f, headerTitlePaint)
+                }
                 canvas.drawText(fitText(shopAddress, headerSubPaint, leftMaxW), margin, 49f, headerSubPaint)
                 canvas.drawText(fitText("WhatsApp / Ph: $shopPhone", headerWhiteSmallPaint, leftMaxW), margin, 66f, headerWhiteSmallPaint)
 
@@ -893,7 +915,7 @@ object PdfStatementGenerator {
         customer: Customer,
         lang: AppLanguage
     ): Result<Unit> = runCatching {
-        val shopName = shopProfile?.shopName?.takeIf { it.isNotBlank() } ?: "Shree Bartan Bhandar"
+        val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "application/pdf"

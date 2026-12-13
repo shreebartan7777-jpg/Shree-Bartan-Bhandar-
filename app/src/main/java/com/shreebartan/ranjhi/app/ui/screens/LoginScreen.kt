@@ -70,6 +70,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.shreebartan.ranjhi.app.R
 import com.shreebartan.ranjhi.app.data.model.AppLanguage
 import com.shreebartan.ranjhi.app.data.model.Customer
+import com.shreebartan.ranjhi.app.data.util.FormatUtils
+import com.shreebartan.ranjhi.app.ui.components.BrandNameText
 import com.shreebartan.ranjhi.app.ui.components.SbbProductImage
 import com.shreebartan.ranjhi.app.ui.theme.SbbColors
 import com.shreebartan.ranjhi.app.ui.theme.SbbMonoFontFamily
@@ -93,8 +95,7 @@ fun LoginScreen(
     val context = LocalContext.current
     val lang = state.language
     val shopProfile = state.shopProfile
-    val shopName = shopProfile?.shopName?.takeIf { it.isNotBlank() }
-        ?: lang.pick("श्री बर्तन भंडार", "Shree Bartan Bhandar")
+    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName)
     val shopAddress = shopProfile?.address?.takeIf { it.isNotBlank() }
         ?: lang.pick(
             "बड़ा पत्थर, रांझी, JDA मार्केट के पास, जबलपुर (म.प्र.)",
@@ -188,12 +189,15 @@ fun LoginScreen(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
-                            Text(
-                                text = shopName,
-                                style = MaterialTheme.typography.titleLarge,
+                            BrandNameText(
+                                shopName = shopName,
+                                primaryFontSize = 19.sp,
+                                subFontSize = 10.5.sp,
                                 color = SbbColors.Amber300,
-                                fontWeight = FontWeight.ExtraBold
+                                subColor = Color(0xFFFDE68A),
+                                stacked = true
                             )
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = lang.pick(
                                     "रांझी, जबलपुर · डिजिटल खाता बही एवं कैटलॉग",

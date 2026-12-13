@@ -92,7 +92,9 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.shreebartan.ranjhi.app.data.util.FormatUtils
 import com.shreebartan.ranjhi.app.push.FirebasePushManager
+import com.shreebartan.ranjhi.app.ui.components.BrandNameText
 import com.shreebartan.ranjhi.app.ui.components.SbbImageLoaderConfig
 import com.shreebartan.ranjhi.app.ui.screens.AboutAppDialog
 import com.shreebartan.ranjhi.app.ui.screens.AccountSettingsDialog
@@ -290,8 +292,7 @@ private fun SbbRootApp(
         }
     }
 
-    val resolvedShopName = state.shopProfile?.shopName?.takeIf { it.isNotBlank() }
-        ?: lang.pick("श्री बर्तन भंडार", "Shree Bartan Bhandar")
+    val resolvedShopName = FormatUtils.resolveShopDisplayName(state.shopProfile?.shopName)
 
     // 1. Hydration Splash
     if (!state.hydrated) {
@@ -317,10 +318,15 @@ private fun SbbRootApp(
                         .clip(CircleShape)
                         .border(2.dp, SbbColors.RoyalGold, CircleShape)
                 )
-                Text(
-                    text = resolvedShopName,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = SbbColors.PureWhite
+                BrandNameText(
+                    shopName = resolvedShopName,
+                    primaryFontSize = 24.sp,
+                    subFontSize = 13.sp,
+                    color = SbbColors.PureWhite,
+                    subColor = SbbColors.Amber300,
+                    stacked = true,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
                 CircularProgressIndicator(
                     color = SbbColors.Amber300,
@@ -431,8 +437,7 @@ private fun SbbRootApp(
         }
     }
 
-    val shopName = state.shopProfile?.shopName?.takeIf { it.isNotBlank() }
-        ?: lang.pick("श्री बर्तन भंडार", "Shree Bartan Bhandar")
+    val shopName = FormatUtils.resolveShopDisplayName(state.shopProfile?.shopName)
     val shopPhone = state.shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
     val openShopWhatsApp: () -> Unit = {
         val greeting = if (state.customer != null) {
@@ -489,16 +494,13 @@ private fun SbbRootApp(
                                 .padding(end = 8.dp, top = 2.dp, bottom = 2.dp)
                                 .testTag("topbar_shop_profile_btn")
                         ) {
-                            Text(
-                                text = shopName,
-                                style = MaterialTheme.typography.headlineSmall.copy(
-                                    fontSize = 22.sp,
-                                    lineHeight = 28.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                ),
+                            BrandNameText(
+                                shopName = shopName,
+                                primaryFontSize = 20.sp,
+                                subFontSize = 11.sp,
                                 color = Color(0xFFFCD34D),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                subColor = Color(0xFFFDE68A),
+                                stacked = true
                             )
                             Spacer(modifier = Modifier.height(3.dp))
                             Row(

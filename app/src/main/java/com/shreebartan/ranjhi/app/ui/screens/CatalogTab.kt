@@ -381,7 +381,7 @@ fun CatalogTab(
                 ) {
                     SbbProductImage(
                         url = headerBannerUrl,
-                        contentDescription = state.shopProfile?.shopName ?: lang.pick("दुकान बैनर", "Shop Banner"),
+                        contentDescription = FormatUtils.resolveShopDisplayName(state.shopProfile?.shopName),
                         contentScale = ContentScale.Crop,
                         useThumbnail = false,
                         darkSurface = true,

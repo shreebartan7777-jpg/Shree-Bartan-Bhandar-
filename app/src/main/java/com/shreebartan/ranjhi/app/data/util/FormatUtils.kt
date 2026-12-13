@@ -41,6 +41,31 @@ object FormatUtils {
         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
     )
 
+    const val DEFAULT_BRAND_NAME = "श्री METALS & ENTERPRISES"
+
+    fun isLegacyShopName(raw: String?): Boolean {
+        val cleaned = raw?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
+        if (cleaned.isEmpty()) return true
+        val lower = cleaned.lowercase(Locale.ROOT)
+        return lower == "श्री बर्तन स्टोर" ||
+            lower == "श्री बर्तन भंडार" ||
+            lower == "shree bartan store" ||
+            lower == "shree bartan bhandar" ||
+            lower == "shri bartan store" ||
+            lower == "shri bartan bhandar" ||
+            lower.contains("श्री बर्तन स्टोर") ||
+            lower.contains("shree bartan store")
+    }
+
+    fun resolveShopDisplayName(rawShopName: String?): String {
+        val cleaned = rawShopName?.trim().orEmpty()
+        return if (cleaned.isEmpty() || isLegacyShopName(cleaned)) {
+            DEFAULT_BRAND_NAME
+        } else {
+            cleaned
+        }
+    }
+
     fun normalizePhone10(raw: String?): String {
         val digits = raw.orEmpty().filter { it.isDigit() }
         return if (digits.length >= 10) digits.takeLast(10) else digits
