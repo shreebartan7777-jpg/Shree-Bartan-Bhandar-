@@ -31,7 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LockOpen
@@ -73,7 +72,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -285,7 +283,7 @@ fun CatalogTab(
     }
     val showHeaderBanner = headerBannerUrl.isNotEmpty()
 
-    val pageSize = 24
+    val pageSize = 30
     val listState = rememberLazyListState()
     var visibleCount by remember(
         state.catalogSearch,
@@ -296,13 +294,62 @@ fun CatalogTab(
         state.catalogSeed
     ) { mutableIntStateOf(pageSize) }
 
+    // Group products by category for Flipkart/Amazon-style horizontal shelves on default browse
+    val categoryShelves = remember(filteredProducts, categories) {
+        if (filteredProducts.isEmpty()) {
+            emptyList()
+        } else {
+            val grouped = LinkedHashMap<String, MutableList<Product>>()
+            val uncategorized = mutableListOf<Product>()
+            filteredProducts.forEach { product ->
+                val key = BilingualCatalog.canonicalFilterKey(product.category)
+                if (key.isEmpty()) {
+                    uncategorized.add(product)
+                } else {
+                    grouped.getOrPut(key) { mutableListOf() }.add(product)
+                }
+            }
+            val displayByKey = categories.associate { it.key to it.displayRaw }
+            val ordered = grouped.entries
+                .sortedWith(
+                    compareByDescending<Map.Entry<String, MutableList<Product>>> { it.value.size }
+                        .thenBy { it.key }
+                )
+                .map { (key, items) ->
+                    CatalogCategoryShelfData(
+                        key = key,
+                        displayRaw = displayByKey[key]?.takeIf { it.isNotBlank() }
+                            ?: items.firstOrNull()?.category.orEmpty(),
+                        products = items,
+                        isUncategorized = false
+                    )
+                }
+                .toMutableList()
+            if (uncategorized.isNotEmpty()) {
+                ordered.add(
+                    CatalogCategoryShelfData(
+                        key = "__other__",
+                        displayRaw = "",
+                        products = uncategorized,
+                        isUncategorized = true
+                    )
+                )
+            }
+            ordered
+        }
+    }
+
+    val showCategoryShelves = !hasActiveFilters &&
+        state.catalogSort == CatalogSortOption.FEATURED &&
+        categoryShelves.size >= 2
+
     val pagedProducts = remember(filteredProducts, visibleCount) {
         filteredProducts.take(visibleCount.coerceAtMost(filteredProducts.size))
     }
-    val hasMoreProducts = pagedProducts.size < filteredProducts.size
-    val rows = remember(pagedProducts) { pagedProducts.chunked(2) }
+    val hasMoreProducts = !showCategoryShelves && pagedProducts.size < filteredProducts.size
+    val rows = remember(pagedProducts) { pagedProducts.chunked(3) }
 
-    // Smooth infinite-scroll paging: automatically reveal next 24 items as user nears the bottom
+    // Smooth infinite-scroll paging: automatically reveal next 30 items as user nears the bottom
     val shouldLoadMore by remember {
         derivedStateOf {
             val totalItems = listState.layoutInfo.totalItemsCount
@@ -717,35 +764,52 @@ fun CatalogTab(
                             Text(lang.pick("साफ करें", "Clear"), color = SbbColors.BrandMaroon)
                         }
                     }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         items(recentlyViewed, key = { "recent_${it.id}" }) { product ->
                             val imgs = remember(product) { FormatUtils.parseProductImages(product) }
                             val pricing = FormatUtils.getProductPricing(product)
                             Card(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(13.dp),
                                 colors = CardDefaults.cardColors(containerColor = SbbColors.PureWhite),
                                 border = BorderStroke(1.dp, SbbColors.Slate200),
                                 modifier = Modifier
-                                    .width(136.dp)
+                                    .width(114.dp)
                                     .clickable { onSelectProduct(product) }
                             ) {
                                 Column {
-                                    SbbProductImage(
-                                        url = imgs.firstOrNull(),
-                                        fallbackUrls = imgs.drop(1),
-                                        contentDescription = product.name,
-                                        contentScale = ContentScale.Crop,
-                                        useThumbnail = true,
-                                        thumbnailWidthPx = 300,
-                                        placeholderIconSize = 40.dp,
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(92.dp)
+                                            .aspectRatio(1f)
+                                            .background(SbbColors.PureWhite)
+                                    ) {
+                                        SbbProductImage(
+                                            url = imgs.firstOrNull(),
+                                            fallbackUrls = imgs.drop(1),
+                                            contentDescription = product.name,
+                                            contentScale = ContentScale.Fit,
+                                            useThumbnail = true,
+                                            thumbnailWidthPx = 300,
+                                            placeholderIconSize = 34.dp,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(3.dp)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(0.8.dp)
+                                            .background(Color(0xFFF1EDE6))
                                     )
-                                    Column(modifier = Modifier.padding(8.dp)) {
+                                    Column(modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp)) {
                                         Text(
                                             text = BilingualCatalog.localizeCatalogText(product.name, lang),
-                                            style = MaterialTheme.typography.labelLarge,
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontSize = 11.5.sp,
+                                                lineHeight = 14.5.sp,
+                                                fontWeight = FontWeight.Bold
+                                            ),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             color = SbbColors.InkPrimary
@@ -891,26 +955,48 @@ fun CatalogTab(
                     }
                 }
             }
+        } else if (showCategoryShelves) {
+            // Flipkart/Amazon-style Category Horizontal Shelves (full 1:1 square photos)
+            items(
+                items = categoryShelves,
+                key = { "shelf_${it.key}" }
+            ) { shelf ->
+                CatalogCategoryShelf(
+                    shelf = shelf,
+                    lang = lang,
+                    favoriteIds = state.favoriteIds,
+                    onSelectProduct = onSelectProduct,
+                    onToggleFavorite = onToggleFavorite,
+                    onViewAllCategory = {
+                        onSelectCategory(shelf.key)
+                        coroutineScope.launch {
+                            listState.animateScrollToItem(if (showHeaderBanner) 1 else 0)
+                        }
+                    }
+                )
+            }
         } else {
+            // 3-Column Full-Square Product Grid (inside any selected category, metal, search, favorites, or sort)
             itemsIndexed(
                 items = rows,
                 key = { rowIndex, row -> "${rowIndex}_${row.joinToString("_") { it.id.toString() }}" }
-            ) { _, pair ->
+            ) { _, rowProducts ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    pair.forEach { product ->
+                    rowProducts.forEach { product ->
                         CatalogProductCard(
                             product = product,
                             lang = lang,
                             isFavorite = state.favoriteIds.contains(product.id),
                             onClick = { onSelectProduct(product) },
                             onToggleFavorite = { onToggleFavorite(product.id) },
+                            isCompactGrid = true,
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    if (pair.size == 1) {
+                    repeat((3 - rowProducts.size).coerceAtLeast(0)) {
                         Spacer(modifier = Modifier.weight(1f))
                     }
                 }
@@ -928,263 +1014,6 @@ fun CatalogTab(
                             color = SbbColors.BrandMaroon,
                             strokeWidth = 2.5.dp,
                             modifier = Modifier.size(26.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun CatalogProductCard(
-    product: Product,
-    lang: AppLanguage,
-    isFavorite: Boolean,
-    onClick: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val images = remember(product) { FormatUtils.parseProductImages(product) }
-    val pricing = remember(product) { FormatUtils.getProductPricing(product) }
-    val sizeOptions = remember(product, lang) { FormatUtils.parseProductSizes(product, lang) }
-    val isCashOnly = remember(product) { FormatUtils.isProductCashOnly(product) }
-    val localizedName = remember(product, lang) { BilingualCatalog.localizeCatalogText(product.name, lang) }
-
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = SbbColors.PureWhite),
-        border = BorderStroke(1.dp, SbbColors.Slate200),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        modifier = modifier
-            .clickable(onClick = onClick)
-            .testTag("catalog_product_${product.id}")
-    ) {
-        Column {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(110.dp)
-                    .background(SbbColors.WarmCardBg)
-            ) {
-                SbbProductImage(
-                    url = images.firstOrNull(),
-                    fallbackUrls = images.drop(1),
-                    contentDescription = localizedName,
-                    contentScale = ContentScale.Crop,
-                    useThumbnail = true,
-                    thumbnailWidthPx = 360,
-                    placeholderIconSize = 42.dp,
-                    modifier = Modifier.fillMaxSize()
-                )
-
-                if (pricing.hasDiscount && pricing.savingsPercent > 0) {
-                    Surface(
-                        shape = RoundedCornerShape(7.dp),
-                        color = SbbColors.Emerald700,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp)
-                    ) {
-                        Text(
-                            text = "${pricing.savingsPercent}% OFF",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-
-                if (sizeOptions?.isMultiSize == true && sizeOptions.badgeText.isNotBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = Color.Black.copy(alpha = 0.68f),
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 5.dp, bottom = 5.dp, end = if (images.size > 1) 40.dp else 5.dp)
-                    ) {
-                        Text(
-                            text = sizeOptions.badgeText,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-
-                if (images.size > 1) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = Color.Black.copy(alpha = 0.62f),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(5.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Collections,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(11.dp)
-                            )
-                            Text(
-                                text = "${images.size}",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = Color.White
-                            )
-                        }
-                    }
-                }
-
-                Surface(
-                    onClick = onToggleFavorite,
-                    shape = CircleShape,
-                    color = SbbColors.PureWhite.copy(alpha = 0.92f),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(5.dp)
-                        .size(32.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = lang.pick("पसंदीदा", "Favorite"),
-                            tint = if (isFavorite) SbbColors.Rose600 else SbbColors.Slate500,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Text(
-                    text = localizedName,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontSize = 13.5.sp,
-                        lineHeight = 17.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = SbbColors.InkPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                val metaParts = listOfNotNull(
-                    product.metalType?.takeIf { it.isNotBlank() }?.let { BilingualCatalog.localizeCatalogText(it, lang) },
-                    sizeOptions?.packUnit?.takeIf { it.isNotBlank() },
-                    if (sizeOptions?.isMultiSize == true) null else sizeOptions?.rawSizePart?.takeIf { it.isNotBlank() }
-                )
-                if (metaParts.isNotEmpty()) {
-                    Text(
-                        text = metaParts.joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                        color = SbbColors.Slate500,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                if (pricing.isApproxRange) {
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(
-                            text = "${FormatUtils.formatPriceRange(pricing.rangeMinPrice, pricing.rangeMaxPrice)} ${lang.pick("(लगभग)", "(Approx.)")}",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontFamily = SbbMonoFontFamily,
-                                fontSize = 12.5.sp,
-                                lineHeight = 16.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            ),
-                            color = SbbColors.BrandMaroon,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = lang.pick("अनुमानित रेट — सही रेट हेतु संपर्क करें", "Approx. rate — contact to confirm"),
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                            color = SbbColors.Slate500,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                } else if (pricing.sellingPrice > 0) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(
-                            text = FormatUtils.formatINR(pricing.sellingPrice),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = SbbMonoFontFamily,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            ),
-                            color = SbbColors.BrandMaroon
-                        )
-                        if (pricing.hasDiscount) {
-                            Text(
-                                text = FormatUtils.formatINR(pricing.mrp),
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = SbbMonoFontFamily,
-                                    fontSize = 11.sp,
-                                    textDecoration = TextDecoration.LineThrough
-                                ),
-                                color = SbbColors.Slate500
-                            )
-                        }
-                    }
-                } else {
-                    Surface(
-                        shape = RoundedCornerShape(7.dp),
-                        color = SbbColors.Emerald50,
-                        border = BorderStroke(0.8.dp, SbbColors.Emerald700.copy(alpha = 0.35f))
-                    ) {
-                        Text(
-                            text = lang.pick("आज के रेट के लिए WhatsApp करें", "WhatsApp for latest rate"),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = SbbColors.Emerald700,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-
-                if (isCashOnly) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = SbbColors.Crimson50,
-                        border = BorderStroke(0.8.dp, Color(0xFFEA580C)),
-                        modifier = Modifier.padding(top = 1.dp)
-                    ) {
-                        Text(
-                            text = lang.pick("💵 केवल नकद (उधार उपलब्ध नहीं)", "💵 Cash Only (No Credit)"),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = Color(0xFFC2410C),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                         )
                     }
                 }

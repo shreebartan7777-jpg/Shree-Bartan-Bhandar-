@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
@@ -1678,10 +1679,7 @@ fun QrPaymentDialog(
     val clipboard = LocalClipboardManager.current
     val qrConfig = state.paymentQrConfig
     val shopName = FormatUtils.resolveShopDisplayName(state.shopProfile?.shopName)
-    val shopPhone = state.shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
     val upiId = qrConfig.upiId ?: "paytm.s3lv4nh@pty"
-    val summary = state.ledgerMeta?.allTimeSummary ?: FormatUtils.computeLedgerSummary(state.transactions)
-    val dueAmount = summary.netBalance.takeIf { it >= 0.005 }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1756,8 +1754,85 @@ fun QrPaymentDialog(
                                     .padding(6.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                     }
+
+                    // Highlighted Green-Gold Verified Bank Account Name Badge
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color.Transparent,
+                        border = BorderStroke(1.2.dp, Color(0xFFD9A326)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("qr_verified_bank_name_badge")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color(0xFFECFDF5),
+                                            Color(0xFFFFFBEB)
+                                        )
+                                    )
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(SbbColors.Emerald700)
+                                    .border(1.dp, Color(0xFFFCD34D), RoundedCornerShape(9.dp))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Verified,
+                                    contentDescription = lang.pick("वेरिफाइड बैंक अकाउंट", "Verified Bank Account"),
+                                    tint = Color(0xFFFDE68A),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = buildAnnotatedString {
+                                        append(lang.pick("स्कैन करने पर ", "Scanning shows "))
+                                        withStyle(
+                                            SpanStyle(
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color(0xFF065F46)
+                                            )
+                                        ) {
+                                            append(lang.pick("“श्री बर्तन भंडार”", "“Shree Bartan Bhandar”"))
+                                        }
+                                        append(lang.pick(" नाम आएगा", ""))
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 13.sp,
+                                        lineHeight = 18.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = Color(0xFF1F2937)
+                                )
+                                Text(
+                                    text = lang.pick(
+                                        "आधिकारिक बैंक अकाउंट (Shree Bartan Bhandar)",
+                                        "Official Bank Account · Pay safely here"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = Color(0xFF92400E)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -1856,53 +1931,6 @@ fun QrPaymentDialog(
                                 modifier = Modifier.weight(1f)
                             )
                         }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Button(
-                        onClick = {
-                            val cust = state.customer
-                            val msg = buildString {
-                                append(lang.pick("नमस्ते $shopName,\nमैंने UPI से पेमेंट कर दिया है। कृपया खाते में एंट्री कर लें।\n", "Hello $shopName,\nI have completed a UPI payment. Please update my ledger.\n"))
-                                if (cust != null) {
-                                    append("${lang.pick("नाम", "Name")}: ${cust.name}\n")
-                                    if (!cust.bookNumber.isNullOrBlank() || !cust.pageNumber.isNullOrBlank()) {
-                                        append("${lang.pick("बही नं.", "Book No.")}: ${cust.bookNumber ?: "—"} · ${lang.pick("पेज नं.", "Page No.")}: ${cust.pageNumber ?: "—"}\n")
-                                    }
-                                }
-                                if (dueAmount != null) {
-                                    append("${lang.pick("बकाया राशि", "Due Balance")}: ${FormatUtils.formatINR(dueAmount)}\n")
-                                }
-                                append(lang.pick("(पेमेंट स्क्रीनशॉट / डिटेल साथ में भेज रहा हूँ)", "(Attaching payment screenshot / details)"))
-                            }
-                            IntentUtils.openWhatsAppMessage(context, shopPhone, msg, lang)
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = SbbColors.Emerald700,
-                            contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("qr_share_payment_whatsapp_btn")
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_whatsapp),
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = lang.pick("WhatsApp पर स्क्रीनशॉट / डिटेल भेजें", "Share Payment Details on WhatsApp"),
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = Color.White
-                        )
                     }
                 }
             }
