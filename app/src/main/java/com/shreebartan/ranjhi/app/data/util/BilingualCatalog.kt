@@ -7,6 +7,7 @@ import java.util.Locale
 object BilingualCatalog {
 
     private val hiToEnMap = mapOf(
+        "अन्य" to "Other",
         "अन्य बर्तन" to "Other Utensils",
         "कुकर" to "Pressure Cooker",
         "प्रेशर कुकर" to "Pressure Cooker",
@@ -19,24 +20,36 @@ object BilingualCatalog {
         "गिलास" to "Glass",
         "कटोरी" to "Bowl",
         "चम्मच" to "Spoon",
+        "चाकू" to "Knife",
+        "छीलनी" to "Peeler",
+        "कांटा" to "Fork",
+        "काँटा" to "Fork",
         "टिफिन" to "Tiffin Box",
         "बोतल" to "Bottle",
         "थर्मस" to "Thermos Flask",
         "गैस चूल्हा" to "Gas Stove",
         "मिक्सर" to "Mixer Grinder",
+        "मिक्सी" to "Mixer Grinder",
         "स्टील" to "Stainless Steel",
+        "स्टेनलेस स्टील" to "Stainless Steel",
         "पीतल" to "Brass",
         "तांबा" to "Copper",
         "ताँबा" to "Copper",
         "कांसा" to "Bronze / Kansa",
         "एल्युमिनियम" to "Aluminium",
+        "एल्युमीनियम" to "Aluminium",
         "लोहा" to "Iron",
         "नॉन-स्टिक" to "Non-Stick",
+        "नॉन स्टिक" to "Non-Stick",
+        "इलेक्ट्रॉनिक्स" to "Electronics",
+        "इलेक्ट्रॉनिक" to "Electronics",
+        "कटलरी" to "Cutlery",
         "पूजा" to "Pooja Essentials",
         "पूजा सामग्री" to "Pooja Essentials"
     )
 
     private val enToHiMap = mapOf(
+        "other" to "अन्य",
         "other utensils" to "अन्य बर्तन",
         "pressure cooker" to "प्रेशर कुकर",
         "cooker" to "कुकर",
@@ -48,12 +61,16 @@ object BilingualCatalog {
         "glass" to "गिलास",
         "bowl" to "कटोरी",
         "spoon" to "चम्मच",
+        "knife" to "चाकू",
+        "peeler" to "छीलनी",
+        "fork" to "काँटा",
         "tiffin" to "टिफिन",
         "bottle" to "बोतल",
         "gas stove" to "गैस चूल्हा",
         "mixer grinder" to "मिक्सर ग्राइंडर",
-        "stainless steel" to "स्टील",
-        "steel" to "स्टील",
+        "mixer" to "मिक्सर",
+        "stainless steel" to "स्टेनलेस स्टील",
+        "steel" to "स्टेनलेस स्टील",
         "brass" to "पीतल",
         "copper" to "तांबा",
         "bronze" to "कांसा",
@@ -61,9 +78,15 @@ object BilingualCatalog {
         "aluminum" to "एल्युमिनियम",
         "iron" to "लोहा",
         "non-stick" to "नॉन-स्टिक",
+        "non stick" to "नॉन-स्टिक",
+        "electronics" to "इलेक्ट्रॉनिक्स",
+        "electronic" to "इलेक्ट्रॉनिक्स",
+        "cutlery" to "कटलरी",
         "pooja" to "पूजा सामग्री",
         "pooja essentials" to "पूजा सामग्री"
     )
+
+    const val OTHER_MAIN_CATEGORY_KEY = "__other_metal__"
 
     fun localizeCatalogText(raw: String, lang: AppLanguage): String {
         val trimmed = raw.trim()
@@ -88,6 +111,19 @@ object BilingualCatalog {
             ?: enToHiMap[trimmed.lowercase(Locale.ROOT)]?.let { hi -> hiToEnMap[hi] }
             ?: trimmed
         return asEn.trim().lowercase(Locale.ROOT)
+    }
+
+    /**
+     * Normalizes a product's metal_type (Main Category). Blank/null or explicit "अन्य"/"Other"
+     * safely maps to OTHER_MAIN_CATEGORY_KEY so no product is ever lost or duplicated.
+     */
+    fun canonicalMainCategoryKey(rawMetalType: String?): String {
+        val key = canonicalFilterKey(rawMetalType)
+        return if (key.isEmpty() || key == "other" || key == "अन्य") {
+            OTHER_MAIN_CATEGORY_KEY
+        } else {
+            key
+        }
     }
 
     fun getSimilarProducts(target: Product, allProducts: List<Product>, limit: Int = 8): List<Product> {

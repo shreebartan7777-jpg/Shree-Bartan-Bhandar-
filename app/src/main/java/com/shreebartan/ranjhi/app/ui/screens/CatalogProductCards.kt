@@ -40,10 +40,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.shreebartan.ranjhi.app.data.model.AppLanguage
@@ -267,12 +270,29 @@ fun CatalogProductCard(
 ) {
     val images = remember(product) { FormatUtils.parseProductImages(product) }
     val pricing = remember(product) { FormatUtils.getProductPricing(product) }
+    val sizeOptions = remember(product, lang) { FormatUtils.parseProductSizes(product, lang) }
+    val sellingUnitLabel = remember(sizeOptions, lang) {
+        FormatUtils.formatSellingUnitDisplay(sizeOptions?.packUnit, lang)
+    }
     val isCashOnly = remember(product) { FormatUtils.isProductCashOnly(product) }
     val localizedName = remember(product, lang) { BilingualCatalog.localizeCatalogText(product.name, lang) }
+    val mainCatLabel = remember(product.metalType, lang) {
+        val raw = product.metalType?.trim().orEmpty()
+        if (raw.isEmpty()) lang.pick("अन्य", "Other")
+        else BilingualCatalog.localizeCatalogText(raw, lang)
+    }
+    val subCatLabel = remember(product.category, lang) {
+        val raw = product.category?.trim().orEmpty()
+        if (raw.isEmpty()) "" else BilingualCatalog.localizeCatalogText(raw, lang)
+    }
+    val typeSummaryLine = remember(mainCatLabel, subCatLabel) {
+        listOf(mainCatLabel, subCatLabel).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+    }
 
     val cardCorner = if (isCompactGrid) 12.dp else 13.dp
     val titleFontSize = if (isCompactGrid) 11.5.sp else 12.sp
     val titleLineHeight = if (isCompactGrid) 14.5.sp else 15.5.sp
+    val metaFontSize = if (isCompactGrid) 9.5.sp else 10.sp
     val priceFontSize = if (isCompactGrid) 12.5.sp else 13.5.sp
     val rangeFontSize = if (isCompactGrid) 10.8.sp else 11.5.sp
     val mrpFontSize = if (isCompactGrid) 9.5.sp else 10.sp
@@ -281,8 +301,8 @@ fun CatalogProductCard(
 
     Card(
         shape = RoundedCornerShape(cardCorner),
-        colors = CardDefaults.cardColors(containerColor = SbbColors.PureWhite),
-        border = BorderStroke(1.dp, SbbColors.Slate200),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = modifier
             .clickable(onClick = onClick)
@@ -329,6 +349,33 @@ fun CatalogProductCard(
                     }
                 }
 
+                val cardSizeBadge = sizeOptions?.shortBadgeText.orEmpty()
+                if (cardSizeBadge.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = SbbColors.InkPrimary.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(
+                                start = 4.dp,
+                                bottom = 4.dp,
+                                end = if (images.size > 1) 34.dp else 4.dp
+                            )
+                    ) {
+                        Text(
+                            text = cardSizeBadge,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = if (isCompactGrid) 8.sp else 8.5.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = SbbColors.Amber300,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 4.5.dp, vertical = 1.5.dp)
+                        )
+                    }
+                }
+
                 if (images.size > 1) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
@@ -363,8 +410,8 @@ fun CatalogProductCard(
                 Surface(
                     onClick = onToggleFavorite,
                     shape = CircleShape,
-                    color = SbbColors.PureWhite.copy(alpha = 0.90f),
-                    border = BorderStroke(0.6.dp, SbbColors.Slate200),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outline),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(4.dp)
@@ -374,7 +421,7 @@ fun CatalogProductCard(
                         Icon(
                             imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                             contentDescription = lang.pick("पसंदीदा", "Favorite"),
-                            tint = if (isFavorite) SbbColors.Rose600 else SbbColors.Slate500,
+                            tint = if (isFavorite) SbbColors.Rose600 else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(favIconSize)
                         )
                     }
@@ -386,7 +433,7 @@ fun CatalogProductCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(0.8.dp)
-                    .background(Color(0xFFF1EDE6))
+                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
             )
 
             // Compact, scannable product info
@@ -404,54 +451,97 @@ fun CatalogProductCard(
                         lineHeight = titleLineHeight,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = SbbColors.InkPrimary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     minLines = 2,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                if (pricing.isApproxRange) {
+                if (typeSummaryLine.isNotEmpty()) {
                     Text(
-                        text = FormatUtils.formatPriceRange(pricing.rangeMinPrice, pricing.rangeMaxPrice),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = SbbMonoFontFamily,
-                            fontSize = rangeFontSize,
-                            fontWeight = FontWeight.ExtraBold
+                        text = typeSummaryLine,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = metaFontSize,
+                            lineHeight = 13.sp,
+                            fontWeight = FontWeight.Medium
                         ),
-                        color = SbbColors.BrandMaroon,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                } else if (pricing.sellingPrice > 0) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = FormatUtils.formatINR(pricing.sellingPrice),
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontFamily = SbbMonoFontFamily,
-                                fontSize = priceFontSize,
-                                fontWeight = FontWeight.ExtraBold
-                            ),
-                            color = SbbColors.BrandMaroon,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (pricing.hasDiscount) {
-                            Text(
-                                text = FormatUtils.formatINR(pricing.mrp),
-                                style = MaterialTheme.typography.labelSmall.copy(
+                }
+
+                if (pricing.isApproxRange) {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
                                     fontFamily = SbbMonoFontFamily,
-                                    fontSize = mrpFontSize,
-                                    textDecoration = TextDecoration.LineThrough
-                                ),
-                                color = SbbColors.Slate500,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                                    fontSize = rangeFontSize,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = SbbColors.BrandMaroon
+                                )
+                            ) {
+                                append(FormatUtils.formatPriceRange(pricing.rangeMinPrice, pricing.rangeMaxPrice))
+                            }
+                            if (!sellingUnitLabel.isNullOrBlank()) {
+                                withStyle(
+                                    SpanStyle(
+                                        fontSize = if (isCompactGrid) 8.8.sp else 9.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = SbbColors.Slate700
+                                    )
+                                ) {
+                                    append(" / $sellingUnitLabel")
+                                }
+                            }
+                        },
+                        lineHeight = if (isCompactGrid) 13.5.sp else 14.5.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else if (pricing.sellingPrice > 0) {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(
+                                SpanStyle(
+                                    fontFamily = SbbMonoFontFamily,
+                                    fontSize = priceFontSize,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = SbbColors.BrandMaroon
+                                )
+                            ) {
+                                append(FormatUtils.formatINR(pricing.sellingPrice))
+                            }
+                            if (!sellingUnitLabel.isNullOrBlank()) {
+                                withStyle(
+                                    SpanStyle(
+                                        fontSize = if (isCompactGrid) 9.sp else 9.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = SbbColors.Slate700
+                                    )
+                                ) {
+                                    append(" / $sellingUnitLabel")
+                                }
+                            }
+                            if (pricing.hasDiscount) {
+                                append(" ")
+                                withStyle(
+                                    SpanStyle(
+                                        fontFamily = SbbMonoFontFamily,
+                                        fontSize = mrpFontSize,
+                                        color = SbbColors.Slate500,
+                                        textDecoration = TextDecoration.LineThrough
+                                    )
+                                ) {
+                                    append(FormatUtils.formatINR(pricing.mrp))
+                                }
+                            }
+                        },
+                        lineHeight = if (isCompactGrid) 14.5.sp else 15.5.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 } else {
                     Text(
                         text = lang.pick("रेट पूछें", "Ask rate"),

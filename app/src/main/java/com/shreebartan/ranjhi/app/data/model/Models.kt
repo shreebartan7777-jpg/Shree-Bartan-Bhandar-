@@ -252,7 +252,8 @@ data class ProductPricing(
     val savingsPercent: Int,
     val isApproxRange: Boolean = false,
     val rangeMinPrice: Double = 0.0,
-    val rangeMaxPrice: Double = 0.0
+    val rangeMaxPrice: Double = 0.0,
+    val hasSizeRates: Boolean = false
 ) {
     val sortPrice: Double
         get() = when {
@@ -265,16 +266,67 @@ data class ProductPricing(
         get() = !isApproxRange && sellingPrice <= 0.0
 }
 
+data class SizeRateEntry(
+    val rawLabel: String,
+    val canonicalKey: String,
+    val numericKey: String?,
+    val price: Double
+)
+
+data class ProductSizeRates(
+    val entries: List<SizeRateEntry> = emptyList()
+) {
+    val isEmpty: Boolean
+        get() = entries.isEmpty()
+
+    val isNotEmpty: Boolean
+        get() = entries.isNotEmpty()
+
+    val minPrice: Double
+        get() = entries.minOfOrNull { it.price } ?: 0.0
+
+    val maxPrice: Double
+        get() = entries.maxOfOrNull { it.price } ?: 0.0
+}
+
 data class ProductSizeOptions(
     val rawLabel: String,
     val rawSizePart: String,
     val packUnit: String? = null,
     val badgeText: String,
-    val options: List<String>
+    val options: List<String>,
+    val shortBadgeText: String = ""
 ) {
     val isMultiSize: Boolean
         get() = options.size > 1
 }
+
+enum class HighlightType {
+    WARRANTY,
+    INDUCTION,
+    HEAVY_GAUGE,
+    FOOD_GRADE,
+    ISI_MARK,
+    GAS_AND_INDUCTION,
+    COPPER_MOTOR,
+    AUTO_CUTOFF,
+    SHOCK_PROOF,
+    LOW_POWER,
+    THREE_LAYER_COATING,
+    PFOA_FREE,
+    SCRATCH_RESISTANT,
+    RUST_FREE_STEEL,
+    STRONG_GRIP,
+    DISHWASHER_SAFE,
+    PURE_METAL,
+    DURABLE_POLISH,
+    TRADITIONAL_DESIGN
+}
+
+data class ProductHighlight(
+    val type: HighlightType,
+    val label: String
+)
 
 data class PaymentQrConfig(
     val images: List<String>,

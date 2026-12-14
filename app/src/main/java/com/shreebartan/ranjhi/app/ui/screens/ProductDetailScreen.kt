@@ -17,6 +17,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,19 +44,24 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CurrencyRupee
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
@@ -90,10 +97,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,7 +112,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.shreebartan.ranjhi.app.R
 import com.shreebartan.ranjhi.app.data.model.AppLanguage
 import com.shreebartan.ranjhi.app.data.model.Customer
+import com.shreebartan.ranjhi.app.data.model.HighlightType
 import com.shreebartan.ranjhi.app.data.model.Product
+import com.shreebartan.ranjhi.app.data.model.ProductHighlight
 import com.shreebartan.ranjhi.app.data.model.ShopProfile
 import com.shreebartan.ranjhi.app.data.util.BilingualCatalog
 import com.shreebartan.ranjhi.app.data.util.FormatUtils
@@ -113,6 +125,7 @@ import com.shreebartan.ranjhi.app.ui.theme.SbbMonoFontFamily
 import com.shreebartan.ranjhi.app.ui.util.IntentUtils
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProductDetailScreen(
     product: Product,
@@ -132,8 +145,13 @@ fun ProductDetailScreen(
     val images = remember(product) { FormatUtils.parseProductImages(product) }
     val pricing = remember(product) { FormatUtils.getProductPricing(product) }
     val sizeOptions = remember(product, lang) { FormatUtils.parseProductSizes(product, lang) }
+    val sellingUnitLabel = remember(sizeOptions, lang) {
+        FormatUtils.formatSellingUnitDisplay(sizeOptions?.packUnit, lang)
+    }
+    val sizeRates = remember(product) { FormatUtils.parseProductSizeRates(product) }
     val isCashOnly = remember(product) { FormatUtils.isProductCashOnly(product) }
-    val warranty = remember(product) { FormatUtils.getProductWarranty(product) }
+    val warranty = remember(product, lang) { FormatUtils.getProductWarranty(product, lang) }
+    val highlights = remember(product, lang) { FormatUtils.extractProductHighlights(product, lang) }
     val cleanDescription = remember(product) { FormatUtils.getCleanProductDescription(product.description) }
     val similarProducts = remember(product, allProducts) {
         BilingualCatalog.getSimilarProducts(product, allProducts, limit = 8)
@@ -153,6 +171,16 @@ fun ProductDetailScreen(
     var lightboxOpen by remember(product.id) { mutableStateOf(false) }
     var assuranceDialogOpen by remember { mutableStateOf(false) }
 
+    val selectedSizeRate = remember(sizeRates, selectedSize) {
+        FormatUtils.findRateForSize(sizeRates, selectedSize)
+    }
+    val hasExactSelectedSizeRate = selectedSize != null && selectedSizeRate != null && selectedSizeRate > 0.0
+    val effectiveUnitPrice = when {
+        hasExactSelectedSizeRate -> selectedSizeRate!!
+        !pricing.isApproxRange && pricing.sellingPrice > 0.0 -> pricing.sellingPrice
+        else -> 0.0
+    }
+
     val detailListState = rememberLazyListState()
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { images.size.coerceAtLeast(1) })
 
@@ -163,8 +191,24 @@ fun ProductDetailScreen(
         } else {
             showSizeReminder = false
             val chosenSize = selectedSize
+            val chosenExactRate = selectedSizeRate?.takeIf { chosenSize != null && it > 0.0 }
             val msg = buildString {
-                if (pricing.isApproxRange || pricing.isContactForPrice) {
+                if (chosenExactRate != null && !chosenSize.isNullOrBlank()) {
+                    append(lang.pick("नमस्ते $shopName!\n", "Hello $shopName!\n"))
+                    append(lang.pick("मुझे यह बर्तन ऑर्डर / जानकारी चाहिए:\n", "I would like to order / inquire about:\n"))
+                    append("• ${product.name}\n")
+                    append("• ${lang.pick("चुना हुआ साइज", "Selected Size")}: $chosenSize\n")
+                    if (!sizeOptions?.packUnit.isNullOrBlank()) {
+                        append("• ${lang.pick("पैक / इकाई", "Pack / Unit")}: ${sizeOptions?.packUnit}\n")
+                    }
+                    if (!product.metalType.isNullOrBlank()) append("• ${lang.pick("धातु", "Metal")}: ${product.metalType}\n")
+                    append("• ${lang.pick("मात्रा", "Quantity")}: $quantity\n")
+                    val totalEst = chosenExactRate * quantity
+                    val unitRateText = FormatUtils.formatPriceWithUnit(FormatUtils.formatINR(chosenExactRate), sizeOptions?.packUnit, lang)
+                    append(
+                        "• ${lang.pick("कीमत", "Price")}: $unitRateText × $quantity = ${FormatUtils.formatINR(totalEst)}\n"
+                    )
+                } else if (pricing.isApproxRange || pricing.isContactForPrice) {
                     if (!chosenSize.isNullOrBlank()) {
                         append(
                             lang.pick(
@@ -180,18 +224,21 @@ fun ProductDetailScreen(
                             )
                         )
                     }
-                    if (!sizeOptions?.packUnit.isNullOrBlank()) {
-                        append("• ${lang.pick("पैक / इकाई", "Pack / Unit")}: ${sizeOptions?.packUnit}\n")
+                    if (!sellingUnitLabel.isNullOrBlank()) {
+                        append("• ${lang.pick("पैक / इकाई", "Pack / Unit")}: $sellingUnitLabel\n")
                     }
                     if (!product.metalType.isNullOrBlank()) {
                         append("• ${lang.pick("धातु", "Metal")}: ${product.metalType}\n")
                     }
                     append("• ${lang.pick("मात्रा", "Quantity")}: $quantity\n")
                     if (pricing.isApproxRange) {
+                        val rangeWithUnit = FormatUtils.formatPriceWithUnit(
+                            FormatUtils.formatPriceRange(pricing.rangeMinPrice, pricing.rangeMaxPrice),
+                            sizeOptions?.packUnit,
+                            lang
+                        )
                         append(
-                            "• ${lang.pick("अनुमानित रेट", "Approx. Rate")}: ${
-                                FormatUtils.formatPriceRange(pricing.rangeMinPrice, pricing.rangeMaxPrice)
-                            } ${lang.pick("(लगभग)", "(Approx.)")}\n"
+                            "• ${lang.pick("अनुमानित रेट", "Approx. Rate")}: $rangeWithUnit ${lang.pick("(लगभग)", "(Approx.)")}\n"
                         )
                     }
                 } else {
@@ -203,14 +250,19 @@ fun ProductDetailScreen(
                     } else if (!sizeOptions?.rawSizePart.isNullOrBlank()) {
                         append("• ${lang.pick("साइज", "Size")}: ${sizeOptions?.rawSizePart}\n")
                     }
-                    if (!sizeOptions?.packUnit.isNullOrBlank()) {
-                        append("• ${lang.pick("पैक / इकाई", "Pack / Unit")}: ${sizeOptions?.packUnit}\n")
+                    if (!sellingUnitLabel.isNullOrBlank()) {
+                        append("• ${lang.pick("पैक / इकाई", "Pack / Unit")}: $sellingUnitLabel\n")
                     }
                     if (!product.metalType.isNullOrBlank()) append("• ${lang.pick("धातु", "Metal")}: ${product.metalType}\n")
                     append("• ${lang.pick("मात्रा", "Quantity")}: $quantity\n")
                     if (pricing.sellingPrice > 0) {
                         val totalEst = pricing.sellingPrice * quantity
-                        append("• ${lang.pick("कीमत", "Price")}: ${FormatUtils.formatINR(pricing.sellingPrice)} × $quantity = ${FormatUtils.formatINR(totalEst)}\n")
+                        val unitRateText = FormatUtils.formatPriceWithUnit(
+                            FormatUtils.formatINR(pricing.sellingPrice),
+                            sizeOptions?.packUnit,
+                            lang
+                        )
+                        append("• ${lang.pick("कीमत", "Price")}: $unitRateText × $quantity = ${FormatUtils.formatINR(totalEst)}\n")
                     }
                 }
                 if (isCashOnly) {
@@ -343,6 +395,11 @@ fun ProductDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             val whatsappButtonLabel = when {
+                                hasExactSelectedSizeRate ->
+                                    lang.pick(
+                                        "$selectedSize (${FormatUtils.formatINR(selectedSizeRate!!)}) — ऑर्डर करें",
+                                        "Order $selectedSize (${FormatUtils.formatINR(selectedSizeRate!!)})"
+                                    )
                                 selectedSize != null && (pricing.isApproxRange || pricing.isContactForPrice) ->
                                     lang.pick(
                                         "$selectedSize का रेट WhatsApp पर पूछें",
@@ -512,15 +569,33 @@ fun ProductDetailScreen(
                             Surface(
                                 onClick = {
                                     val priceLine = when {
+                                        hasExactSelectedSizeRate ->
+                                            "\n${lang.pick("साइज", "Size")}: $selectedSize — ${lang.pick("दाम", "Price")}: ${
+                                                FormatUtils.formatPriceWithUnit(
+                                                    FormatUtils.formatINR(selectedSizeRate!!),
+                                                    sizeOptions?.packUnit,
+                                                    lang
+                                                )
+                                            }"
                                         pricing.isApproxRange ->
                                             "\n${lang.pick("अनुमानित रेट", "Approx. Rate")}: ${
-                                                FormatUtils.formatPriceRange(pricing.rangeMinPrice, pricing.rangeMaxPrice)
+                                                FormatUtils.formatPriceWithUnit(
+                                                    FormatUtils.formatPriceRange(pricing.rangeMinPrice, pricing.rangeMaxPrice),
+                                                    sizeOptions?.packUnit,
+                                                    lang
+                                                )
                                             }"
                                         pricing.sellingPrice > 0 ->
-                                            "\n${lang.pick("दाम", "Price")}: ${FormatUtils.formatINR(pricing.sellingPrice)}"
+                                            "\n${lang.pick("दाम", "Price")}: ${
+                                                FormatUtils.formatPriceWithUnit(
+                                                    FormatUtils.formatINR(pricing.sellingPrice),
+                                                    sizeOptions?.packUnit,
+                                                    lang
+                                                )
+                                            }"
                                         else -> ""
                                     }
-                                    val sizeLine = if (sizeOptions?.isMultiSize == true) {
+                                    val sizeLine = if (!hasExactSelectedSizeRate && sizeOptions?.isMultiSize == true) {
                                         "\n${sizeOptions.badgeText}"
                                     } else ""
                                     val productUrl = "${com.shreebartan.ranjhi.app.BuildConfig.API_BASE_URL.trimEnd('/')}/?productId=${product.id}"
@@ -681,17 +756,112 @@ fun ProductDetailScreen(
                             color = SbbColors.InkPrimary
                         )
 
-                        // Pricing Block: Approx Range / Fixed Price / Contact for Rate
-                        if (pricing.isApproxRange) {
+                        // Pricing Block: Selected Size Exact Rate / Approx Range / Fixed Price / Contact for Rate
+                        if (hasExactSelectedSizeRate) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = buildAnnotatedString {
+                                            withStyle(
+                                                SpanStyle(
+                                                    fontFamily = SbbMonoFontFamily,
+                                                    fontSize = 24.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = SbbColors.BrandMaroon
+                                                )
+                                            ) {
+                                                append(FormatUtils.formatINR(selectedSizeRate!!))
+                                            }
+                                            if (!sellingUnitLabel.isNullOrBlank()) {
+                                                withStyle(
+                                                    SpanStyle(
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = SbbColors.Slate700
+                                                    )
+                                                ) {
+                                                    append(" / $sellingUnitLabel")
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .align(Alignment.CenterVertically)
+                                            .testTag("product_live_size_price")
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = SbbColors.Emerald50,
+                                        border = BorderStroke(1.dp, SbbColors.Emerald700.copy(alpha = 0.35f)),
+                                        modifier = Modifier.align(Alignment.CenterVertically)
+                                    ) {
+                                        Text(
+                                            text = lang.pick(
+                                                "✓ $selectedSize का रेट",
+                                                "✓ Rate for $selectedSize"
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = SbbColors.Emerald700,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                                if (pricing.isApproxRange) {
+                                    Text(
+                                        text = lang.pick(
+                                            "सभी साइज रेंज: ${FormatUtils.formatPriceRange(pricing.rangeMinPrice, pricing.rangeMaxPrice)}",
+                                            "All sizes range: ${FormatUtils.formatPriceRange(pricing.rangeMinPrice, pricing.rangeMaxPrice)}"
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = SbbMonoFontFamily),
+                                        color = SbbColors.Slate500
+                                    )
+                                }
+                            }
+                        } else if (pricing.isApproxRange) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val rangeSuffix = if (sizeRates.isNotEmpty) {
+                                    ""
+                                } else {
+                                    " ${lang.pick("(लगभग)", "(Approx.)")}"
+                                }
                                 Text(
-                                    text = "${FormatUtils.formatPriceRange(pricing.rangeMinPrice, pricing.rangeMaxPrice)} ${lang.pick("(लगभग)", "(Approx.)")}",
-                                    style = MaterialTheme.typography.headlineSmall.copy(
-                                        fontFamily = SbbMonoFontFamily,
-                                        fontSize = 21.sp
-                                    ),
-                                    color = SbbColors.BrandMaroon,
-                                    fontWeight = FontWeight.ExtraBold
+                                    text = buildAnnotatedString {
+                                        withStyle(
+                                            SpanStyle(
+                                                fontFamily = SbbMonoFontFamily,
+                                                fontSize = 21.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = SbbColors.BrandMaroon
+                                            )
+                                        ) {
+                                            append(FormatUtils.formatPriceRange(pricing.rangeMinPrice, pricing.rangeMaxPrice))
+                                        }
+                                        if (!sellingUnitLabel.isNullOrBlank()) {
+                                            withStyle(
+                                                SpanStyle(
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = SbbColors.Slate700
+                                                )
+                                            ) {
+                                                append(" / $sellingUnitLabel")
+                                            }
+                                        }
+                                        if (rangeSuffix.isNotEmpty()) {
+                                            withStyle(
+                                                SpanStyle(
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = SbbColors.Slate500
+                                                )
+                                            ) {
+                                                append(rangeSuffix)
+                                            }
+                                        }
+                                    }
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
@@ -713,10 +883,17 @@ fun ProductDetailScreen(
                                                 .size(16.dp)
                                         )
                                         Text(
-                                            text = lang.pick(
-                                                "अनुमानित रेट — सही रेट कन्फर्म करने के लिए दुकानदार से संपर्क करें।",
-                                                "Approximate rate — contact the shopkeeper to confirm the exact rate."
-                                            ),
+                                            text = if (sizeRates.isNotEmpty) {
+                                                lang.pick(
+                                                    "सटीक रेट देखने के लिए नीचे साइज चुनें — या सही रेट कन्फर्म करने के लिए दुकानदार से संपर्क करें।",
+                                                    "Tap a size below to see its exact rate — or contact the shopkeeper to confirm."
+                                                )
+                                            } else {
+                                                lang.pick(
+                                                    "अनुमानित रेट — सही रेट कन्फर्म करने के लिए दुकानदार से संपर्क करें।",
+                                                    "Approximate rate — contact the shopkeeper to confirm the exact rate."
+                                                )
+                                            },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = SbbColors.Slate700
                                         )
@@ -724,18 +901,35 @@ fun ProductDetailScreen(
                                 }
                             }
                         } else if (pricing.sellingPrice > 0) {
-                            Row(
-                                verticalAlignment = Alignment.Bottom,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = FormatUtils.formatINR(pricing.sellingPrice),
-                                    style = MaterialTheme.typography.headlineSmall.copy(
-                                        fontFamily = SbbMonoFontFamily,
-                                        fontSize = 24.sp
-                                    ),
-                                    color = SbbColors.BrandMaroon,
-                                    fontWeight = FontWeight.Bold
+                                    text = buildAnnotatedString {
+                                        withStyle(
+                                            SpanStyle(
+                                                fontFamily = SbbMonoFontFamily,
+                                                fontSize = 24.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = SbbColors.BrandMaroon
+                                            )
+                                        ) {
+                                            append(FormatUtils.formatINR(pricing.sellingPrice))
+                                        }
+                                        if (!sellingUnitLabel.isNullOrBlank()) {
+                                            withStyle(
+                                                SpanStyle(
+                                                    fontSize = 14.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = SbbColors.Slate700
+                                                )
+                                            ) {
+                                                append(" / $sellingUnitLabel")
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.align(Alignment.CenterVertically)
                                 )
                                 if (pricing.hasDiscount) {
                                     Text(
@@ -744,11 +938,13 @@ fun ProductDetailScreen(
                                             fontFamily = SbbMonoFontFamily,
                                             textDecoration = TextDecoration.LineThrough
                                         ),
-                                        color = SbbColors.Slate500
+                                        color = SbbColors.Slate500,
+                                        modifier = Modifier.align(Alignment.CenterVertically)
                                     )
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = SbbColors.Emerald700
+                                        color = SbbColors.Emerald700,
+                                        modifier = Modifier.align(Alignment.CenterVertically)
                                     ) {
                                         Text(
                                             text = "${pricing.savingsPercent}% ${lang.pick("बचत", "OFF")}",
@@ -782,10 +978,17 @@ fun ProductDetailScreen(
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Text(
-                                        text = lang.pick(
-                                            "आज के रेट के लिए WhatsApp करें",
-                                            "WhatsApp for today's latest rate"
-                                        ),
+                                        text = if (!sellingUnitLabel.isNullOrBlank()) {
+                                            lang.pick(
+                                                "आज के रेट के लिए WhatsApp करें ($sellingUnitLabel)",
+                                                "WhatsApp for today's latest rate ($sellingUnitLabel)"
+                                            )
+                                        } else {
+                                            lang.pick(
+                                                "आज के रेट के लिए WhatsApp करें",
+                                                "WhatsApp for today's latest rate"
+                                            )
+                                        },
                                         style = MaterialTheme.typography.titleSmall,
                                         color = SbbColors.Emerald700,
                                         fontWeight = FontWeight.Bold
@@ -794,20 +997,38 @@ fun ProductDetailScreen(
                             }
                         }
 
-                        // Optional Pack / Selling Unit Pill (from "size • pack_unit")
-                        if (!sizeOptions?.packUnit.isNullOrBlank()) {
+                        // Optional Pack / Selling Unit Pill (from "size • pack_unit" or standalone unit)
+                        if (!sellingUnitLabel.isNullOrBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = SbbColors.WarmCardBg,
                                 border = BorderStroke(1.dp, SbbColors.Slate200)
                             ) {
                                 Text(
-                                    text = "${lang.pick("पैक / इकाई", "Pack / Unit")}: ${sizeOptions?.packUnit}",
+                                    text = "${lang.pick("बिक्री इकाई / पैक", "Selling Unit / Pack")}: $sellingUnitLabel",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = SbbColors.InkPrimary,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                 )
+                            }
+                        }
+
+                        // Warranty & Key Feature Highlight Chips (parsed cleanly from description)
+                        if (highlights.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("product_highlights_chips")
+                            ) {
+                                highlights.forEachIndexed { idx, highlight ->
+                                    ProductHighlightChip(
+                                        highlight = highlight,
+                                        modifier = Modifier.testTag("product_highlight_chip_$idx")
+                                    )
+                                }
                             }
                         }
 
@@ -852,8 +1073,17 @@ fun ProductDetailScreen(
                                             color = SbbColors.InkPrimary
                                         )
                                     }
+                                    val headerStatusText = when {
+                                        hasExactSelectedSizeRate ->
+                                            "$selectedSize · ${FormatUtils.formatINR(selectedSizeRate!!)}"
+                                        selectedSize != null -> selectedSize!!
+                                        sizeRates.isNotEmpty ->
+                                            lang.pick("साइज चुनकर रेट देखें", "Pick size for rate")
+                                        else ->
+                                            lang.pick("रेट हेतु चुनें", "Tap to pick")
+                                    }
                                     Text(
-                                        text = selectedSize ?: lang.pick("रेट हेतु चुनें", "Tap to pick"),
+                                        text = headerStatusText,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (selectedSize != null) SbbColors.BrandMaroon else SbbColors.Slate500,
                                         fontWeight = if (selectedSize != null) FontWeight.Bold else FontWeight.Medium
@@ -877,6 +1107,9 @@ fun ProductDetailScreen(
                                 ) {
                                     itemsIndexed(sizeOptions.options) { idx, sizeLabel ->
                                         val isPicked = selectedSize == sizeLabel
+                                        val chipRate = remember(sizeRates, sizeLabel) {
+                                            FormatUtils.findRateForSize(sizeRates, sizeLabel)
+                                        }
                                         Surface(
                                             onClick = {
                                                 selectedSize = if (isPicked) null else sizeLabel
@@ -890,13 +1123,37 @@ fun ProductDetailScreen(
                                             ),
                                             modifier = Modifier.testTag("product_size_chip_$idx")
                                         ) {
-                                            Text(
-                                                text = sizeLabel,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = if (isPicked) SbbColors.PureWhite else SbbColors.InkPrimary,
-                                                fontWeight = if (isPicked) FontWeight.Bold else FontWeight.Medium,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                            )
+                                            if (chipRate != null && chipRate > 0.0) {
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                                ) {
+                                                    Text(
+                                                        text = sizeLabel,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = if (isPicked) SbbColors.PureWhite else SbbColors.InkPrimary,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    Text(
+                                                        text = FormatUtils.formatINR(chipRate),
+                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                            fontFamily = SbbMonoFontFamily,
+                                                            fontSize = 11.sp
+                                                        ),
+                                                        color = if (isPicked) SbbColors.Amber300 else SbbColors.BrandMaroon,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            } else {
+                                                Text(
+                                                    text = sizeLabel,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (isPicked) SbbColors.PureWhite else SbbColors.InkPrimary,
+                                                    fontWeight = if (isPicked) FontWeight.Bold else FontWeight.Medium,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -946,9 +1203,9 @@ fun ProductDetailScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                     color = SbbColors.InkPrimary
                                 )
-                                if (!pricing.isApproxRange && pricing.sellingPrice > 0) {
+                                if (effectiveUnitPrice > 0.0) {
                                     Text(
-                                        text = "${lang.pick("कुल", "Total")}: ${FormatUtils.formatINR(pricing.sellingPrice * quantity)}",
+                                        text = "${lang.pick("कुल", "Total")}: ${FormatUtils.formatINR(effectiveUnitPrice * quantity)}",
                                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = SbbMonoFontFamily),
                                         color = SbbColors.BrandMaroon,
                                         fontWeight = FontWeight.Bold
@@ -1100,7 +1357,7 @@ fun ProductDetailScreen(
                         it
                     )
                 },
-                sizeOptions?.packUnit?.takeIf { it.isNotBlank() }?.let {
+                sellingUnitLabel?.takeIf { it.isNotBlank() }?.let {
                     Triple(
                         Icons.Rounded.LocalShipping,
                         lang.pick("पैक / बिक्री इकाई", "Pack / Selling Unit"),
@@ -1250,6 +1507,119 @@ fun ProductDetailScreen(
                 }
             }
         )
+    }
+}
+
+private data class HighlightChipStyle(
+    val icon: ImageVector,
+    val bgColor: Color,
+    val borderColor: Color,
+    val contentColor: Color
+)
+
+@Composable
+private fun ProductHighlightChip(
+    highlight: ProductHighlight,
+    modifier: Modifier = Modifier
+) {
+    val style = when (highlight.type) {
+        HighlightType.WARRANTY -> HighlightChipStyle(
+            icon = Icons.Rounded.VerifiedUser,
+            bgColor = SbbColors.Emerald50,
+            borderColor = SbbColors.Emerald700.copy(alpha = 0.35f),
+            contentColor = SbbColors.Emerald700
+        )
+        HighlightType.ISI_MARK -> HighlightChipStyle(
+            icon = Icons.Rounded.WorkspacePremium,
+            bgColor = SbbColors.Amber50,
+            borderColor = SbbColors.RoyalGoldLight,
+            contentColor = SbbColors.BrandMaroon
+        )
+        HighlightType.GAS_AND_INDUCTION -> HighlightChipStyle(
+            icon = Icons.Rounded.Whatshot,
+            bgColor = Color(0xFFFFF7ED),
+            borderColor = Color(0xFFFDBA74),
+            contentColor = Color(0xFFC2410C)
+        )
+        HighlightType.INDUCTION,
+        HighlightType.COPPER_MOTOR,
+        HighlightType.LOW_POWER -> HighlightChipStyle(
+            icon = Icons.Rounded.Bolt,
+            bgColor = Color(0xFFEFF6FF),
+            borderColor = Color(0xFFBFDBFE),
+            contentColor = Color(0xFF1D4ED8)
+        )
+        HighlightType.AUTO_CUTOFF -> HighlightChipStyle(
+            icon = Icons.Rounded.PowerSettingsNew,
+            bgColor = Color(0xFFFFF7ED),
+            borderColor = Color(0xFFFDBA74),
+            contentColor = Color(0xFFC2410C)
+        )
+        HighlightType.SHOCK_PROOF,
+        HighlightType.SCRATCH_RESISTANT,
+        HighlightType.RUST_FREE_STEEL -> HighlightChipStyle(
+            icon = Icons.Rounded.Shield,
+            bgColor = Color(0xFFF0FDF4),
+            borderColor = Color(0xFFBBF7D0),
+            contentColor = Color(0xFF15803D)
+        )
+        HighlightType.HEAVY_GAUGE,
+        HighlightType.STRONG_GRIP -> HighlightChipStyle(
+            icon = Icons.Rounded.Shield,
+            bgColor = SbbColors.WarmCardBg,
+            borderColor = SbbColors.RoyalGoldLight,
+            contentColor = SbbColors.BrandMaroon
+        )
+        HighlightType.THREE_LAYER_COATING -> HighlightChipStyle(
+            icon = Icons.Rounded.Layers,
+            bgColor = Color(0xFFF5F3FF),
+            borderColor = Color(0xFFDDD6FE),
+            contentColor = Color(0xFF6D28D9)
+        )
+        HighlightType.FOOD_GRADE,
+        HighlightType.PFOA_FREE,
+        HighlightType.DISHWASHER_SAFE -> HighlightChipStyle(
+            icon = Icons.Rounded.CheckCircle,
+            bgColor = SbbColors.Emerald50,
+            borderColor = SbbColors.Emerald700.copy(alpha = 0.28f),
+            contentColor = SbbColors.Emerald700
+        )
+        HighlightType.PURE_METAL,
+        HighlightType.DURABLE_POLISH,
+        HighlightType.TRADITIONAL_DESIGN -> HighlightChipStyle(
+            icon = Icons.Rounded.AutoAwesome,
+            bgColor = SbbColors.Amber50,
+            borderColor = SbbColors.RoyalGoldLight,
+            contentColor = SbbColors.BrandMaroon
+        )
+    }
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = style.bgColor,
+        border = BorderStroke(1.dp, style.borderColor),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = style.icon,
+                contentDescription = null,
+                tint = style.contentColor,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = highlight.label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold
+                ),
+                color = style.contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

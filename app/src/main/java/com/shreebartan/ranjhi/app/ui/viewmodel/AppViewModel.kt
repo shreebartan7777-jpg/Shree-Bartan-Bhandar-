@@ -20,6 +20,7 @@ import com.shreebartan.ranjhi.app.data.model.WhatsAppStartResponse
 import com.shreebartan.ranjhi.app.data.remote.LedgerFetchResult
 import com.shreebartan.ranjhi.app.data.remote.SbbApiClient
 import com.shreebartan.ranjhi.app.data.remote.SessionVerifyResult
+import com.shreebartan.ranjhi.app.data.util.BilingualCatalog
 import com.shreebartan.ranjhi.app.data.util.FormatUtils
 import com.shreebartan.ranjhi.app.push.FirebasePushManager
 import kotlinx.coroutines.Job
@@ -585,7 +586,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     activeTab = ActiveTab.CATALOG,
                     selectedProductId = null,
                     catalogSearch = search,
-                    selectedCategory = ALL_CATEGORY_KEY
+                    selectedCategory = ALL_CATEGORY_KEY,
+                    selectedMetal = ALL_METAL_KEY
                 )
             }
         }
@@ -596,11 +598,29 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setSelectedCategory(cat: String) {
-        _uiState.update { it.copy(selectedCategory = cat, selectedMetal = ALL_METAL_KEY) }
+        _uiState.update { it.copy(selectedCategory = cat) }
     }
 
     fun setSelectedMetal(metal: String) {
-        _uiState.update { it.copy(selectedMetal = metal) }
+        _uiState.update { current ->
+            val nextCategory = if (current.selectedCategory == ALL_CATEGORY_KEY) {
+                ALL_CATEGORY_KEY
+            } else {
+                val targetMetalKey = if (metal == ALL_METAL_KEY) {
+                    ALL_METAL_KEY
+                } else {
+                    BilingualCatalog.canonicalMainCategoryKey(metal)
+                }
+                val currentCatKey = BilingualCatalog.canonicalFilterKey(current.selectedCategory)
+                val catStillExists = current.catalogProducts.any { product ->
+                    val matchesMetal = targetMetalKey == ALL_METAL_KEY ||
+                        BilingualCatalog.canonicalMainCategoryKey(product.metalType) == targetMetalKey
+                    matchesMetal && BilingualCatalog.canonicalFilterKey(product.category) == currentCatKey
+                }
+                if (catStillExists) current.selectedCategory else ALL_CATEGORY_KEY
+            }
+            current.copy(selectedMetal = metal, selectedCategory = nextCategory)
+        }
     }
 
     fun setCatalogSort(sort: CatalogSortOption) {
