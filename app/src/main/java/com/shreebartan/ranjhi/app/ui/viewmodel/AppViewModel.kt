@@ -44,7 +44,6 @@ enum class ActiveModal {
     GUEST_MENU,
     SHOP_CONTACT,
     ABOUT,
-    QR_PAYMENT,
     NOTIFICATIONS
 }
 
@@ -114,9 +113,6 @@ data class AppUiState(
         get() = rawProducts
             .filter { !FormatUtils.isPaymentQrProduct(it, shopProfile) }
             .distinctBy { it.id }
-
-    val paymentQrConfig: PaymentQrConfig
-        get() = FormatUtils.extractPaymentQrConfig(rawProducts, shopProfile)
 
     val catalogEnabled: Boolean
         get() = shopProfile?.showCatalog != false
@@ -632,7 +628,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (title.isBlank() && body.isBlank()) return
         val notif = AppNotification(
             id = id,
-            title = title.ifBlank { _uiState.value.language.pick("${FormatUtils.DEFAULT_BRAND_NAME} सूचना", "${FormatUtils.DEFAULT_BRAND_NAME} Alert") },
+            title = title.ifBlank { _uiState.value.language.pick("${FormatUtils.DEFAULT_BRAND_NAME_HI} सूचना", "${FormatUtils.DEFAULT_BRAND_NAME_EN} Alert") },
             body = body,
             timestampMs = System.currentTimeMillis(),
             type = if (productId != null) "product" else (tab ?: "ledger"),

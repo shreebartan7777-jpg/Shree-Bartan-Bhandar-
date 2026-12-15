@@ -121,7 +121,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun LedgerTab(
     state: AppUiState,
-    onOpenQrModal: () -> Unit,
     onPromoClick: () -> Unit,
     onHighlightConsumed: () -> Unit = {}
 ) {
@@ -129,7 +128,7 @@ fun LedgerTab(
     val lang = state.language
     val context = LocalContext.current
     val shopProfile = state.shopProfile
-    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName)
+    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName, lang)
     val shopPhone = shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
 
     var filterType by remember(customer.id) { mutableStateOf(LedgerFilterType.ALL) }
@@ -362,8 +361,8 @@ fun LedgerTab(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = lang.pick(
-                                    "खाता स्थिति: ${FormatUtils.getStatusLabel(customer.status, lang)} — ऑर्डर लॉक है",
-                                    "Account: ${FormatUtils.getStatusLabel(customer.status, lang)} — Orders Locked"
+                                    "खाता स्थिति: ${FormatUtils.getStatusLabel(customer.status, lang)}",
+                                    "Account Status: ${FormatUtils.getStatusLabel(customer.status, lang)}"
                                 ),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = SbbColors.Crimson700
@@ -454,40 +453,32 @@ fun LedgerTab(
                             color = SbbColors.InkPrimary
                         )
                         Spacer(modifier = Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = onOpenQrModal,
-                                colors = ButtonDefaults.buttonColors(containerColor = accent),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(lang.pick("QR से भुगतान करें", "Pay via QR"))
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    IntentUtils.openWhatsAppMessage(
-                                        context,
-                                        shopPhone,
-                                        lang.pick(
-                                            "नमस्ते $shopName, मैं ${customer.name} बोल रहा हूँ। खाते के भुगतान के बारे में बात करनी है।",
-                                            "Hello $shopName, this is ${customer.name} regarding my ledger payment."
-                                        ),
-                                        lang
-                                    )
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.2.dp, SbbColors.Emerald700)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_whatsapp),
-                                    contentDescription = null,
-                                    tint = SbbColors.Emerald700,
-                                    modifier = Modifier.size(16.dp)
+                        OutlinedButton(
+                            onClick = {
+                                IntentUtils.openWhatsAppMessage(
+                                    context,
+                                    shopPhone,
+                                    lang.pick(
+                                        "नमस्ते $shopName, मैं ${customer.name} बोल रहा हूँ। खाते के बारे में बात करनी है।",
+                                        "Hello $shopName, this is ${customer.name} regarding my ledger account."
+                                    ),
+                                    lang
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("WhatsApp", color = SbbColors.Emerald700)
-                            }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.2.dp, SbbColors.Emerald700)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_whatsapp),
+                                contentDescription = null,
+                                tint = SbbColors.Emerald700,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                lang.pick("WhatsApp पर संपर्क करें", "Contact on WhatsApp"),
+                                color = SbbColors.Emerald700
+                            )
                         }
                     }
                 }
@@ -635,7 +626,7 @@ fun LedgerTab(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
@@ -643,134 +634,60 @@ fun LedgerTab(
                                     listOf(SbbColors.BrandMaroon, Color(0xFF5D1020))
                                 )
                             )
-                            .padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 16.dp, vertical = 18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Left 50%: Net Due Amount
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AccountBalanceWallet,
-                                    contentDescription = null,
-                                    tint = Color(0xFFFCD34D),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = if (isAdvance) {
-                                        lang.pick("अग्रिम जमा शेष", "Advance Credit")
-                                    } else {
-                                        lang.pick("कुल बकाया राशि", "Net Due Amount")
-                                    },
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = Color.White,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = formattedBalance,
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontFamily = SbbMonoFontFamily,
-                                    fontSize = balanceFontSize,
-                                    lineHeight = (balanceFontSize.value + 4f).sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                ),
-                                color = Color(0xFFFACC15),
-                                maxLines = 1
+                            Icon(
+                                imageVector = Icons.Default.AccountBalanceWallet,
+                                contentDescription = null,
+                                tint = Color(0xFFFCD34D),
+                                modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = when {
-                                    isSettled -> lang.pick("हिसाब बराबर (₹ 0)", "Settled (₹ 0)")
-                                    isAdvance -> lang.pick("ग्राहक का अग्रिम जमा", "Customer advance")
-                                    else -> lang.pick("दुकान को देय", "Payable to shop")
+                                text = if (isAdvance) {
+                                    lang.pick("अग्रिम जमा शेष", "Advance Credit")
+                                } else {
+                                    lang.pick("कुल बकाया राशि", "Net Due Amount")
                                 },
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                color = Color(0xFFF3D5DB),
-                                textAlign = TextAlign.Center
-                            )
-                        }
-
-                        VerticalDivider(
-                            color = Color.White.copy(alpha = 0.22f),
-                            modifier = Modifier.height(94.dp)
-                        )
-
-                        // Right 50%: Tap to Open QR Code Payment
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable(onClick = onOpenQrModal)
-                                .padding(horizontal = 10.dp, vertical = 2.dp)
-                                .testTag("open_qr_pay_button"),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(50.dp)
-                                    .clip(RoundedCornerShape(13.dp))
-                                    .background(SbbColors.PureWhite)
-                                    .border(2.dp, Color(0xFFFACC15), RoundedCornerShape(13.dp))
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.QrCode2,
-                                    contentDescription = lang.pick("QR भुगतान", "QR Payment"),
-                                    tint = Color(0xFF4A121C),
-                                    modifier = Modifier.size(34.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = lang.pick("QR से भुगतान करें", "Pay via QR Code"),
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontSize = 12.5.sp,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold
                                 ),
                                 color = Color.White,
                                 textAlign = TextAlign.Center
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = Color(0xFFFACC15)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
-                                ) {
-                                    Text(
-                                        text = lang.pick("QR खोलें", "Tap to open QR"),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.ExtraBold
-                                        ),
-                                        color = Color(0xFF4A121C)
-                                    )
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null,
-                                        tint = Color(0xFF4A121C),
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                            }
                         }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = formattedBalance,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontFamily = SbbMonoFontFamily,
+                                fontSize = balanceFontSize,
+                                lineHeight = (balanceFontSize.value + 4f).sp,
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = Color(0xFFFACC15),
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = when {
+                                isSettled -> lang.pick("हिसाब बराबर (₹ 0)", "Settled (₹ 0)")
+                                isAdvance -> lang.pick("ग्राहक का अग्रिम जमा", "Customer advance")
+                                else -> lang.pick("कुल शेष राशि", "Balance due")
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = Color(0xFFF3D5DB),
+                            textAlign = TextAlign.Center
+                        )
                     }
 
                     // Collapsible Breakdown Trigger
@@ -1790,277 +1707,8 @@ private fun TransactionMetaLine(tx: Transaction, lang: AppLanguage) {
                 ),
                 color = Color(0xFF475569),
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
 
-@Composable
-fun QrPaymentDialog(
-    state: AppUiState,
-    onDismiss: () -> Unit
-) {
-    val lang = state.language
-    val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
-    val qrConfig = state.paymentQrConfig
-    val shopName = FormatUtils.resolveShopDisplayName(state.shopProfile?.shopName)
-    val upiId = qrConfig.upiId ?: "paytm.s3lv4nh@pty"
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Card(
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = SbbColors.PureWhite),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 20.dp)
-                .widthIn(max = 420.dp)
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(SbbColors.BrandMaroon)
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = lang.pick("QR कोड / UPI भुगतान", "QR Code / UPI Payment"),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = SbbColors.Amber300
-                        )
-                        BrandNameText(
-                            shopName = shopName,
-                            primaryFontSize = 13.5.sp,
-                            subFontSize = 10.sp,
-                            color = Color.White.copy(alpha = 0.92f),
-                            subColor = Color.White.copy(alpha = 0.80f),
-                            stacked = false,
-                            maxLines = 2
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = lang.pick("बंद करें", "Close"), tint = Color.White)
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    val qrImage = qrConfig.images.firstOrNull()
-                    if (!qrImage.isNullOrBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            border = BorderStroke(1.dp, SbbColors.Slate200),
-                            color = SbbColors.PureWhite,
-                            modifier = Modifier
-                                .fillMaxWidth(0.94f)
-                                .aspectRatio(1f)
-                                .testTag("qr_payment_code_card")
-                        ) {
-                            SbbProductImage(
-                                url = qrImage,
-                                fallbackUrls = qrConfig.images.drop(1),
-                                contentDescription = lang.pick("दुकान का UPI QR कोड", "Shop UPI QR Code"),
-                                contentScale = ContentScale.Fit,
-                                useThumbnail = false,
-                                showRetryOnError = true,
-                                retryLabel = lang.pick("पुनः लोड करें", "Retry"),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(6.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                    }
-
-                    // Highlighted Green-Gold Verified Bank Account Name Badge
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color.Transparent,
-                        border = BorderStroke(1.2.dp, Color(0xFFD9A326)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("qr_verified_bank_name_badge")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(
-                                            Color(0xFFECFDF5),
-                                            Color(0xFFFFFBEB)
-                                        )
-                                    )
-                                )
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(SbbColors.Emerald700)
-                                    .border(1.dp, Color(0xFFFCD34D), RoundedCornerShape(9.dp))
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Verified,
-                                    contentDescription = lang.pick("वेरिफाइड बैंक अकाउंट", "Verified Bank Account"),
-                                    tint = Color(0xFFFDE68A),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = buildAnnotatedString {
-                                        append(lang.pick("स्कैन करने पर ", "Scanning shows "))
-                                        withStyle(
-                                            SpanStyle(
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = Color(0xFF065F46)
-                                            )
-                                        ) {
-                                            append(lang.pick("“श्री बर्तन भंडार”", "“Shree Bartan Bhandar”"))
-                                        }
-                                        append(lang.pick(" नाम आएगा", ""))
-                                    },
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontSize = 13.sp,
-                                        lineHeight = 18.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    color = Color(0xFF1F2937)
-                                )
-                                Text(
-                                    text = lang.pick(
-                                        "आधिकारिक बैंक अकाउंट (Shree Bartan Bhandar)",
-                                        "Official Bank Account · Pay safely here"
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = Color(0xFF92400E)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = SbbColors.BrandSurface,
-                        border = BorderStroke(1.dp, SbbColors.Slate200),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("qr_official_upi_id_card")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = lang.pick("आधिकारिक UPI ID", "Official UPI ID"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = SbbColors.Slate500
-                                )
-                                Text(
-                                    text = upiId,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = SbbMonoFontFamily),
-                                    color = SbbColors.BrandMaroon
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    clipboard.setText(AnnotatedString(upiId))
-                                    Toast.makeText(
-                                        context,
-                                        lang.pick("UPI ID कॉपी हो गई!", "UPI ID copied!"),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                },
-                                modifier = Modifier.testTag("qr_copy_upi_id_btn")
-                            ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = lang.pick("कॉपी करें", "Copy"), tint = SbbColors.BrandMaroon)
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Payment Screenshot / Details WhatsApp Reminder Note
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0xFFFFFBEB),
-                        border = BorderStroke(1.dp, Color(0xFFF6D97A)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("qr_payment_whatsapp_reminder_note")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFFFEF3C7))
-                                    .border(1.dp, Color(0xFFFCD34D), RoundedCornerShape(8.dp))
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Info,
-                                    contentDescription = null,
-                                    tint = Color(0xFF92400E),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            Text(
-                                text = buildAnnotatedString {
-                                    withStyle(
-                                        SpanStyle(
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color(0xFF78350F)
-                                        )
-                                    ) {
-                                        append(lang.pick("नोट: ", "Note: "))
-                                    }
-                                    append(
-                                        lang.pick(
-                                            "UPI से पेमेंट करने के बाद कृपया स्क्रीनशॉट या पेमेंट की डिटेल WhatsApp पर ज़रूर शेयर करें।",
-                                            "After making a UPI payment, please share the screenshot or payment details on WhatsApp."
-                                        )
-                                    )
-                                },
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontSize = 13.sp,
-                                    lineHeight = 19.sp
-                                ),
-                                color = Color(0xFF374151),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}

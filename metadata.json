@@ -1,6 +1,6 @@
 {
-  "name": "Shree Metals",
-  "description": "श्री बर्तन भंडार (रांझी, जबलपुर) — डिजिटल खाता बही, लेन-देन स्टेटमेंट, UPI भुगतान एवं बर्तन कैटलॉग PWA ऐप",
+  "name": "Shree Bartan Bhandar",
+  "description": "श्री बर्तन भंडार (रांझी, जबलपुर) — डिजिटल खाता बही, लेन-देन स्टेटमेंट एवं बर्तन कैटलॉग ऐप",
   "requestFramePermissions": [
     "geolocation",
     "microphone"

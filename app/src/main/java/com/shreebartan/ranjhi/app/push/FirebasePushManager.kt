@@ -16,7 +16,7 @@ object FirebasePushManager {
     private const val TAG = "SbbPushManager"
 
     const val NOTIFICATION_CHANNEL_ID = "shree_bartan_alerts"
-    const val NOTIFICATION_CHANNEL_NAME = "श्री METALS & ENTERPRISES सूचनाएँ (Alerts)"
+    const val NOTIFICATION_CHANNEL_NAME = "श्री बर्तन भंडार सूचनाएँ (Shree Bartan Bhandar Alerts)"
     const val TOPIC_ALL_CUSTOMERS = "all_customers"
 
     const val EXTRA_DEEP_LINK_PRODUCT_ID = "deep_link_product_id"

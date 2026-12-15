@@ -105,7 +105,6 @@ import com.shreebartan.ranjhi.app.ui.screens.LedgerTab
 import com.shreebartan.ranjhi.app.ui.screens.LoginScreen
 import com.shreebartan.ranjhi.app.ui.screens.NotificationsFloatingDropdown
 import com.shreebartan.ranjhi.app.ui.screens.ProductDetailScreen
-import com.shreebartan.ranjhi.app.ui.screens.QrPaymentDialog
 import com.shreebartan.ranjhi.app.ui.screens.ShopContactDialog
 import com.shreebartan.ranjhi.app.ui.theme.SbbColors
 import com.shreebartan.ranjhi.app.ui.theme.ShreeBartanTheme
@@ -292,7 +291,7 @@ private fun SbbRootApp(
         }
     }
 
-    val resolvedShopName = FormatUtils.resolveShopDisplayName(state.shopProfile?.shopName)
+    val resolvedShopName = FormatUtils.resolveShopDisplayName(state.shopProfile?.shopName, lang)
 
     // 1. Hydration Splash
     if (!state.hydrated) {
@@ -437,7 +436,7 @@ private fun SbbRootApp(
         }
     }
 
-    val shopName = FormatUtils.resolveShopDisplayName(state.shopProfile?.shopName)
+    val shopName = FormatUtils.resolveShopDisplayName(state.shopProfile?.shopName, lang)
     val shopPhone = state.shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
     val openShopWhatsApp: () -> Unit = {
         val greeting = if (state.customer != null) {
@@ -777,7 +776,6 @@ private fun SbbRootApp(
                 when (activeTab) {
                     ActiveTab.LEDGER -> LedgerTab(
                         state = state,
-                        onOpenQrModal = { viewModel.openModal(ActiveModal.QR_PAYMENT) },
                         onPromoClick = { viewModel.handlePromoBannerClick() },
                         onHighlightConsumed = { viewModel.clearHighlightedTransaction() }
                     )
@@ -878,10 +876,6 @@ private fun SbbRootApp(
         ActiveModal.ABOUT -> AboutAppDialog(
             shopProfile = state.shopProfile,
             lang = lang,
-            onDismiss = { viewModel.openModal(null) }
-        )
-        ActiveModal.QR_PAYMENT -> QrPaymentDialog(
-            state = state,
             onDismiss = { viewModel.openModal(null) }
         )
         ActiveModal.NOTIFICATIONS -> Unit // Rendered inline as top floating dropdown below bell icon

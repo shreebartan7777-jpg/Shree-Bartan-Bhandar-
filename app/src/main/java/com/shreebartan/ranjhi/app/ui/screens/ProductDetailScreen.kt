@@ -162,10 +162,9 @@ fun ProductDetailScreen(
     }
     val isRestricted = FormatUtils.isAccountRestricted(customer?.status)
 
-    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName)
+    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName, lang)
     val shopPhone = shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
 
-    var quantity by remember(product.id) { mutableIntStateOf(1) }
     var selectedSize by remember(product.id, lang) { mutableStateOf<String?>(null) }
     var showSizeReminder by remember(product.id, lang) { mutableStateOf(false) }
     var lightboxOpen by remember(product.id) { mutableStateOf(false) }
@@ -175,11 +174,6 @@ fun ProductDetailScreen(
         FormatUtils.findRateForSize(sizeRates, selectedSize)
     }
     val hasExactSelectedSizeRate = selectedSize != null && selectedSizeRate != null && selectedSizeRate > 0.0
-    val effectiveUnitPrice = when {
-        hasExactSelectedSizeRate -> selectedSizeRate!!
-        !pricing.isApproxRange && pricing.sellingPrice > 0.0 -> pricing.sellingPrice
-        else -> 0.0
-    }
 
     val detailListState = rememberLazyListState()
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { images.size.coerceAtLeast(1) })
@@ -195,32 +189,28 @@ fun ProductDetailScreen(
             val msg = buildString {
                 if (chosenExactRate != null && !chosenSize.isNullOrBlank()) {
                     append(lang.pick("नमस्ते $shopName!\n", "Hello $shopName!\n"))
-                    append(lang.pick("मुझे यह बर्तन ऑर्डर / जानकारी चाहिए:\n", "I would like to order / inquire about:\n"))
+                    append(lang.pick("मुझे इस बर्तन के बारे में जानकारी चाहिए:\n", "I would like to enquire about this item:\n"))
                     append("• ${product.name}\n")
                     append("• ${lang.pick("चुना हुआ साइज", "Selected Size")}: $chosenSize\n")
                     if (!sizeOptions?.packUnit.isNullOrBlank()) {
                         append("• ${lang.pick("पैक / इकाई", "Pack / Unit")}: ${sizeOptions?.packUnit}\n")
                     }
                     if (!product.metalType.isNullOrBlank()) append("• ${lang.pick("धातु", "Metal")}: ${product.metalType}\n")
-                    append("• ${lang.pick("मात्रा", "Quantity")}: $quantity\n")
-                    val totalEst = chosenExactRate * quantity
                     val unitRateText = FormatUtils.formatPriceWithUnit(FormatUtils.formatINR(chosenExactRate), sizeOptions?.packUnit, lang)
-                    append(
-                        "• ${lang.pick("कीमत", "Price")}: $unitRateText × $quantity = ${FormatUtils.formatINR(totalEst)}\n"
-                    )
+                    append("• ${lang.pick("कीमत", "Price")}: $unitRateText\n")
                 } else if (pricing.isApproxRange || pricing.isContactForPrice) {
                     if (!chosenSize.isNullOrBlank()) {
                         append(
                             lang.pick(
                                 "नमस्ते, मुझे ${product.name} — साइज: $chosenSize का आज का रेट जानना है।\n",
-                                "Hello, I would like today's rate for ${product.name} — Size: $chosenSize.\n"
+                                "Hello, I would like to enquire about today's rate for ${product.name} — Size: $chosenSize.\n"
                             )
                         )
                     } else {
                         append(
                             lang.pick(
                                 "नमस्ते, मुझे ${product.name} का आज का रेट जानना है।\n",
-                                "Hello, I would like today's rate for ${product.name}.\n"
+                                "Hello, I would like to enquire about today's rate for ${product.name}.\n"
                             )
                         )
                     }
@@ -230,7 +220,6 @@ fun ProductDetailScreen(
                     if (!product.metalType.isNullOrBlank()) {
                         append("• ${lang.pick("धातु", "Metal")}: ${product.metalType}\n")
                     }
-                    append("• ${lang.pick("मात्रा", "Quantity")}: $quantity\n")
                     if (pricing.isApproxRange) {
                         val rangeWithUnit = FormatUtils.formatPriceWithUnit(
                             FormatUtils.formatPriceRange(pricing.rangeMinPrice, pricing.rangeMaxPrice),
@@ -243,7 +232,7 @@ fun ProductDetailScreen(
                     }
                 } else {
                     append(lang.pick("नमस्ते $shopName!\n", "Hello $shopName!\n"))
-                    append(lang.pick("मुझे यह बर्तन ऑर्डर / जानकारी चाहिए:\n", "I would like to order / inquire about:\n"))
+                    append(lang.pick("मुझे इस बर्तन के बारे में जानकारी चाहिए:\n", "I would like to enquire about this item:\n"))
                     append("• ${product.name}\n")
                     if (!chosenSize.isNullOrBlank()) {
                         append("• ${lang.pick("साइज", "Size")}: $chosenSize\n")
@@ -254,19 +243,17 @@ fun ProductDetailScreen(
                         append("• ${lang.pick("पैक / इकाई", "Pack / Unit")}: $sellingUnitLabel\n")
                     }
                     if (!product.metalType.isNullOrBlank()) append("• ${lang.pick("धातु", "Metal")}: ${product.metalType}\n")
-                    append("• ${lang.pick("मात्रा", "Quantity")}: $quantity\n")
                     if (pricing.sellingPrice > 0) {
-                        val totalEst = pricing.sellingPrice * quantity
                         val unitRateText = FormatUtils.formatPriceWithUnit(
                             FormatUtils.formatINR(pricing.sellingPrice),
                             sizeOptions?.packUnit,
                             lang
                         )
-                        append("• ${lang.pick("कीमत", "Price")}: $unitRateText × $quantity = ${FormatUtils.formatINR(totalEst)}\n")
+                        append("• ${lang.pick("कीमत", "Price")}: $unitRateText\n")
                     }
                 }
                 if (isCashOnly) {
-                    append("• ${lang.pick("भुगतान: केवल नकद", "Payment: Cash Only")}\n")
+                    append("• ${lang.pick("नोट: केवल नकद", "Note: Cash Only")}\n")
                 }
                 if (customer != null) {
                     append("\n${lang.pick("ग्राहक", "Customer")}: ${customer.name}")
@@ -365,8 +352,8 @@ fun ProductDetailScreen(
                                 )
                                 Text(
                                     text = lang.pick(
-                                        "आपका खाता अस्थायी रूप से अवरुद्ध है। ऑर्डर के लिए कृपया दुकान पर संपर्क करें।",
-                                        "Your account is currently restricted. Please contact the shop to place orders."
+                                        "आपका खाता अस्थायी रूप से अवरुद्ध है। जानकारी के लिए कृपया दुकान पर संपर्क करें।",
+                                        "Your account is currently restricted. Please contact the shop for assistance."
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = SbbColors.Crimson700,
@@ -397,30 +384,30 @@ fun ProductDetailScreen(
                             val whatsappButtonLabel = when {
                                 hasExactSelectedSizeRate ->
                                     lang.pick(
-                                        "$selectedSize (${FormatUtils.formatINR(selectedSizeRate!!)}) — ऑर्डर करें",
-                                        "Order $selectedSize (${FormatUtils.formatINR(selectedSizeRate!!)})"
+                                        "$selectedSize (${FormatUtils.formatINR(selectedSizeRate!!)}) — पूछताछ करें",
+                                        "Enquire $selectedSize (${FormatUtils.formatINR(selectedSizeRate!!)})"
                                     )
                                 selectedSize != null && (pricing.isApproxRange || pricing.isContactForPrice) ->
                                     lang.pick(
                                         "$selectedSize का रेट WhatsApp पर पूछें",
-                                        "Ask $selectedSize Rate on WhatsApp"
+                                        "Enquire $selectedSize Rate on WhatsApp"
                                     )
                                 selectedSize != null ->
                                     lang.pick(
-                                        "$selectedSize — WhatsApp पर ऑर्डर करें",
-                                        "Order ($selectedSize) on WhatsApp"
+                                        "$selectedSize — WhatsApp पर पूछताछ करें",
+                                        "Enquire ($selectedSize) on WhatsApp"
                                     )
                                 pricing.isContactForPrice || pricing.isApproxRange ->
-                                    lang.pick("WhatsApp पर रेट पूछें", "Ask Rate on WhatsApp")
+                                    lang.pick("WhatsApp पर रेट पूछें", "Enquire Rate on WhatsApp")
                                 else ->
-                                    lang.pick("WhatsApp पर ऑर्डर करें", "Order on WhatsApp")
+                                    lang.pick("WhatsApp पर पूछताछ करें", "Enquire on WhatsApp")
                             }
                             Button(
                                 onClick = triggerWhatsAppInquiry,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(50.dp)
-                                    .testTag("product_whatsapp_order_btn"),
+                                    .testTag("product_whatsapp_enquire_btn"),
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = SbbColors.Emerald700,
@@ -1182,81 +1169,6 @@ fun ProductDetailScreen(
                                         color = Color(0xFFC2410C),
                                         fontWeight = FontWeight.Bold
                                     )
-                                }
-                            }
-                        }
-
-                        // Quantity Selector
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(SbbColors.Slate50)
-                                .border(1.dp, SbbColors.Slate200, RoundedCornerShape(14.dp))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column {
-                                Text(
-                                    text = lang.pick("मात्रा चुनें", "Select Quantity"),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = SbbColors.InkPrimary
-                                )
-                                if (effectiveUnitPrice > 0.0) {
-                                    Text(
-                                        text = "${lang.pick("कुल", "Total")}: ${FormatUtils.formatINR(effectiveUnitPrice * quantity)}",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = SbbMonoFontFamily),
-                                        color = SbbColors.BrandMaroon,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = SbbColors.PureWhite,
-                                    border = BorderStroke(1.dp, SbbColors.Slate200),
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .testTag("qty_decrease_btn"),
-                                    onClick = { if (quantity > 1) quantity -= 1 }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Remove,
-                                            contentDescription = lang.pick("कम करें", "Decrease"),
-                                            tint = SbbColors.BrandMaroon,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "$quantity",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = SbbMonoFontFamily),
-                                    color = SbbColors.InkPrimary,
-                                    modifier = Modifier.width(28.dp),
-                                    textAlign = TextAlign.Center
-                                )
-                                Surface(
-                                    shape = CircleShape,
-                                    color = SbbColors.BrandMaroon,
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .testTag("qty_increase_btn"),
-                                    onClick = { if (quantity < 25) quantity += 1 }
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Add,
-                                            contentDescription = lang.pick("बढ़ाएँ", "Increase"),
-                                            tint = SbbColors.PureWhite,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
                                 }
                             }
                         }

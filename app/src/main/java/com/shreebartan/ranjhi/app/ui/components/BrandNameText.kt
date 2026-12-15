@@ -17,8 +17,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
 /**
- * Renders the shop brand name so that "श्री METALS" appears bold & prominent while
- * "& ENTERPRISES" appears slightly smaller — matching the official logo hierarchy.
+ * Renders the shop brand name ("श्री बर्तन भंडार" / "Shree Bartan Bhandar") cleanly
+ * with bold typographic prominence across headers, splash, and modals.
  */
 @Composable
 fun BrandNameText(

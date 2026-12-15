@@ -95,7 +95,7 @@ fun LoginScreen(
     val context = LocalContext.current
     val lang = state.language
     val shopProfile = state.shopProfile
-    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName)
+    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName, lang)
     val shopAddress = shopProfile?.address?.takeIf { it.isNotBlank() }
         ?: lang.pick(
             "बड़ा पत्थर, रांझी, JDA मार्केट के पास, जबलपुर (म.प्र.)",
@@ -112,51 +112,46 @@ fun LoginScreen(
             .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
     ) {
-        // Royal Maroon Hero Header
+        // Translucent Dark Maroon Royal Hero Header over modern utensils showroom shelf backdrop
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(SbbColors.BrandMaroon)
+                .background(Color(0xFF420814))
         ) {
-            val remoteHero = if (shopProfile?.showHeaderImage != false) {
-                listOfNotNull(
-                    shopProfile?.headerImageUrl,
-                    shopProfile?.headerAnimationUrl
-                ).firstOrNull { it.isNotBlank() }?.trim()
-            } else {
-                null
-            }
-            if (remoteHero != null) {
-                SbbProductImage(
-                    url = remoteHero,
-                    contentDescription = shopName,
-                    contentScale = ContentScale.Crop,
-                    useThumbnail = false,
-                    darkSurface = true,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.35f)
-                )
-            } else {
-                Image(
-                    painter = painterResource(id = R.drawable.sbb_royal_header),
-                    contentDescription = shopName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .alpha(0.35f)
-                )
-            }
+            Image(
+                painter = painterResource(id = R.drawable.img_utensils_shelf_1797327372342),
+                contentDescription = shopName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .matchParentSize()
+                    .alpha(0.92f)
+            )
 
+            // Balanced Translucent Dark Maroon Glass Overlay — shelves shine through while text stays razor-sharp
             Box(
                 modifier = Modifier
                     .matchParentSize()
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                SbbColors.BrandMaroon.copy(alpha = 0.65f),
-                                SbbColors.BrandMaroon.copy(alpha = 0.86f),
-                                SbbColors.BrandMaroonDeep
+                                Color(0xFF5E1021).copy(alpha = 0.68f),
+                                Color(0xFF520C1C).copy(alpha = 0.72f),
+                                Color(0xFF3E0713).copy(alpha = 0.80f)
+                            )
+                        )
+                    )
+            )
+
+            // Subtle translucent glass sheen along the top edge
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.06f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.10f)
                             )
                         )
                     )
@@ -168,7 +163,7 @@ fun LoginScreen(
                     .statusBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 20.dp)
             ) {
-                // Top Row: Shop Emblem + Language Switcher
+                // Top Row: Elevated Shop Emblem + Golden Shop Name + Translucent Language Switcher
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -178,22 +173,27 @@ fun LoginScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.sbb_emblem),
-                            contentDescription = shopName,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(50.dp)
-                                .clip(CircleShape)
-                                .border(1.5.dp, SbbColors.Amber300.copy(alpha = 0.7f), CircleShape)
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF740215),
+                            shadowElevation = 6.dp,
+                            border = BorderStroke(2.dp, SbbColors.RoyalGold),
+                            modifier = Modifier.size(58.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.sbb_emblem),
+                                contentDescription = shopName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             BrandNameText(
                                 shopName = shopName,
-                                primaryFontSize = 19.sp,
-                                subFontSize = 10.5.sp,
-                                color = SbbColors.Amber300,
+                                primaryFontSize = 21.sp,
+                                subFontSize = 11.sp,
+                                color = Color(0xFFFCD34D),
                                 subColor = Color(0xFFFDE68A),
                                 stacked = true
                             )
@@ -203,20 +203,22 @@ fun LoginScreen(
                                     "रांझी, जबलपुर · डिजिटल खाता बही एवं कैटलॉग",
                                     "Ranjhi, Jabalpur · Digital Ledger & Catalog"
                                 ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.85f)
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = Color(0xFFFFE4E6).copy(alpha = 0.90f)
                             )
                         }
                     }
 
                     Spacer(modifier = Modifier.width(8.dp))
 
-                    // Language Toggle
+                    // Translucent Glass Language Toggle
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.12f))
-                            .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.14f))
+                            .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
                             .padding(3.dp)
                     ) {
                         LanguageChip(
@@ -234,31 +236,33 @@ fun LoginScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
                 Text(
                     text = lang.pick(
                         "आपकी बही-खाता जानकारी और बर्तन कैटलॉग, अब हर समय आपके साथ",
                         "Your Account Ledger & Utensils Catalog, Always With You"
                     ),
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.ExtraBold
+                    ),
                     color = Color.White,
                     lineHeight = 30.sp
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = lang.pick(
-                        "अपना उधार व जमा हिसाब देखें, PDF स्टेटमेंट डाउनलोड करें, UPI से भुगतान करें और नए बर्तनों की कीमत देखकर सीधे WhatsApp ऑर्डर करें।",
-                        "Check your credit & deposits, download PDF statements, pay via UPI, and order utensils directly on WhatsApp."
+                        "अपना उधार व जमा हिसाब देखें, PDF स्टेटमेंट डाउनलोड करें और नए बर्तनों की कीमत व जानकारी देखकर सीधे WhatsApp पर पूछताछ करें।",
+                        "Check your credit & deposits, download PDF statements, and browse utensils with prices to enquire directly on WhatsApp."
                     ),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.84f)
+                    color = Color(0xFFFFE4E6).copy(alpha = 0.92f)
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(color = Color.White.copy(alpha = 0.16f))
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = Color.White.copy(alpha = 0.18f))
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Row(
@@ -268,48 +272,64 @@ fun LoginScreen(
                     Icon(
                         imageVector = Icons.Default.LocationOn,
                         contentDescription = null,
-                        tint = SbbColors.Amber300,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = shopAddress,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.88f),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable {
-                            IntentUtils.openWhatsAppMessage(
-                                context,
-                                shopPhone,
-                                lang.pick("नमस्ते $shopName, मुझे जानकारी चाहिए।", "Hello $shopName, I have an inquiry."),
-                                lang
-                            )
-                        }
-                        .padding(vertical = 4.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_whatsapp),
-                        contentDescription = lang.pick("WhatsApp पर संपर्क करें", "Contact on WhatsApp"),
-                        tint = Color(0xFF4ADE80),
+                        tint = Color(0xFFFCD34D),
                         modifier = Modifier.size(17.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = shopPhone,
-                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = SbbMonoFontFamily),
-                        color = SbbColors.Amber300
+                        text = shopAddress,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = Color(0xFFFFF1F2).copy(alpha = 0.92f),
+                        modifier = Modifier.weight(1f)
                     )
                 }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Surface(
+                    onClick = {
+                        IntentUtils.openWhatsAppMessage(
+                            context,
+                            shopPhone,
+                            lang.pick("नमस्ते $shopName, मुझे जानकारी चाहिए।", "Hello $shopName, I have an inquiry."),
+                            lang
+                        )
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.White.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, Color(0xFFFCD34D).copy(alpha = 0.30f))
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_whatsapp),
+                            contentDescription = lang.pick("WhatsApp पर संपर्क करें", "Contact on WhatsApp"),
+                            tint = Color(0xFF4ADE80),
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = shopPhone,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = SbbMonoFontFamily,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = Color(0xFFFCD34D)
+                        )
+                    }
+                }
             }
+
+            // Subtle royal gold accent divider separating hero header from login card surface
+            HorizontalDivider(
+                color = SbbColors.RoyalGold.copy(alpha = 0.55f),
+                thickness = 1.5.dp,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
 
         // Login Card Container
@@ -662,7 +682,7 @@ private fun LanguageChip(
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = Color.White,
+            color = if (selected) Color.White else Color.White.copy(alpha = 0.90f),
             fontWeight = FontWeight.Bold
         )
     }

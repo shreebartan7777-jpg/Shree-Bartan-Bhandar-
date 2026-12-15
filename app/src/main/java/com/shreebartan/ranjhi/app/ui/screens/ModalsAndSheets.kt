@@ -726,7 +726,7 @@ fun ShopContactDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName)
+    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName, lang)
     val phone = shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
     val address = shopProfile?.address?.takeIf { it.isNotBlank() }
         ?: lang.pick("बड़ा पत्थर, रांझी, JDA मार्केट के पास, जबलपुर (म.प्र.)", "Bada Patthar, Ranjhi, Near JDA Market, Jabalpur (M.P.)")
@@ -904,7 +904,7 @@ fun AboutAppDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName)
+    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName, lang)
     val phone = shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
     val address = shopProfile?.address?.takeIf { it.isNotBlank() }
         ?: lang.pick("बड़ा पत्थर, रांझी, JDA मार्केट के पास, जबलपुर (म.प्र.)", "Bada Patthar, Ranjhi, Near JDA Market, Jabalpur (M.P.)")
@@ -981,8 +981,8 @@ fun AboutAppDialog(
 
                 Text(
                     text = lang.pick(
-                        "यह $shopName का आधिकारिक डिजिटल खाता बही, PDF स्टेटमेंट, UPI भुगतान एवं बर्तन कैटलॉग Android ऐप है।",
-                        "Official digital ledger, PDF statement, UPI payment & utensils catalog Android app for $shopName."
+                        "यह $shopName का आधिकारिक डिजिटल खाता बही, PDF स्टेटमेंट एवं बर्तन कैटलॉग Android ऐप है।",
+                        "Official digital ledger, PDF statement & utensils catalog Android app for $shopName."
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = SbbColors.Slate700,

@@ -47,7 +47,9 @@ object FormatUtils {
         "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
     )
 
-    const val DEFAULT_BRAND_NAME = "श्री METALS & ENTERPRISES"
+    const val DEFAULT_BRAND_NAME_HI = "श्री बर्तन भंडार"
+    const val DEFAULT_BRAND_NAME_EN = "Shree Bartan Bhandar"
+    const val DEFAULT_BRAND_NAME = DEFAULT_BRAND_NAME_HI
 
     fun isLegacyShopName(raw: String?): Boolean {
         val cleaned = raw?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
@@ -59,14 +61,24 @@ object FormatUtils {
             lower == "shree bartan bhandar" ||
             lower == "shri bartan store" ||
             lower == "shri bartan bhandar" ||
+            lower == "shree metals" ||
+            lower == "shri metals" ||
             lower.contains("श्री बर्तन स्टोर") ||
-            lower.contains("shree bartan store")
+            lower.contains("श्री बर्तन भंडार") ||
+            lower.contains("shree bartan") ||
+            lower.contains("shri bartan") ||
+            lower.contains("metals & enterprises") ||
+            lower.contains("मेटल्स") ||
+            lower.contains("श्री metals")
     }
 
-    fun resolveShopDisplayName(rawShopName: String?): String {
+    fun resolveShopDisplayName(
+        rawShopName: String?,
+        lang: AppLanguage = AppLanguage.HI
+    ): String {
         val cleaned = rawShopName?.trim().orEmpty()
         return if (cleaned.isEmpty() || isLegacyShopName(cleaned)) {
-            DEFAULT_BRAND_NAME
+            lang.pick(DEFAULT_BRAND_NAME_HI, DEFAULT_BRAND_NAME_EN)
         } else {
             cleaned
         }

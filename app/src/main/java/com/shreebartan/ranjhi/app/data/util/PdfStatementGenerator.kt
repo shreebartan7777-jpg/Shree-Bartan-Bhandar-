@@ -277,7 +277,7 @@ object PdfStatementGenerator {
             }
 
             // --- Prepare Metadata & Pre-Layout Cards for Accurate Page Count ---
-            val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName)
+            val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName, lang)
             val shopPhone = shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
             val shopAddress = shopProfile?.address?.takeIf { it.isNotBlank() }
                 ?: lang.pick(
@@ -915,7 +915,7 @@ object PdfStatementGenerator {
         customer: Customer,
         lang: AppLanguage
     ): Result<Unit> = runCatching {
-        val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName)
+        val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName, lang)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "application/pdf"
