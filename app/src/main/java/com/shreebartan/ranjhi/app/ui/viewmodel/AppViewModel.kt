@@ -106,7 +106,9 @@ data class AppUiState(
     val demoError: String = "",
     val pushNotifications: List<AppNotification> = emptyList(),
     val readNotificationIds: Set<String> = emptySet(),
-    val dismissedNotificationIds: Set<String> = emptySet()
+    val dismissedNotificationIds: Set<String> = emptySet(),
+    val highlightedTransactionId: Long? = null,
+    val highlightTriggerNonce: Long = 0L
 ) {
     val catalogProducts: List<Product>
         get() = rawProducts
@@ -182,6 +184,7 @@ data class AppUiState(
                             body = "$desc (${FormatUtils.formatHindiDate(tx.date, language)})",
                             timestampMs = FormatUtils.parseDate(tx.date)?.time ?: 0L,
                             type = "ledger",
+                            transactionId = tx.id,
                             tab = "ledger"
                         )
                     )
@@ -477,6 +480,127 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val next = _uiState.value.readNotificationIds + allIds
         _uiState.update { it.copy(readNotificationIds = next) }
         viewModelScope.launch { store.saveReadNotificationIds(next) }
+    }
+
+    fun dismissNotification(id: String) {
+        val nextRead = _uiState.value.readNotificationIds + id
+        val nextDismissed = _uiState.value.dismissedNotificationIds + id
+        _uiState.update {
+            it.copy(
+                pushNotifications = it.pushNotifications.filterNot { notif -> notif.id == id },
+                readNotificationIds = nextRead,
+                dismissedNotificationIds = nextDismissed
+            )
+        }
+        viewModelScope.launch {
+            store.removePushNotification(id)
+            store.saveReadNotificationIds(nextRead)
+        }
+    }
+
+    fun clearHighlightedTransaction() {
+        _uiState.update { it.copy(highlightedTransactionId = null) }
+    }
+
+    fun openNotification(item: AppNotification) {
+        markNotificationRead(item.id)
+        _uiState.update { it.copy(activeModal = null) }
+
+        if (item.productId != null && item.productId > 0L) {
+            handleDeepLink(productId = item.productId, tab = "catalog")
+            return
+        }
+
+        val isProductNotif = item.type.equals("product", ignoreCase = true) ||
+            item.tab.equals("catalog", ignoreCase = true)
+        if (isProductNotif) {
+            val cur = _uiState.value
+            val combinedText = "${item.title} ${item.body}".lowercase()
+            val matchedProduct = cur.catalogProducts
+                .filter { it.name.trim().length >= 3 && combinedText.contains(it.name.trim().lowercase()) }
+                .maxByOrNull { it.name.trim().length }
+            if (matchedProduct != null && cur.catalogEnabled) {
+                viewModelScope.launch {
+                    if (!cur.isLoggedIn && !cur.guestMode) {
+                        _uiState.update { it.copy(guestMode = true) }
+                        store.saveGuestMode(true)
+                    }
+                    _uiState.update { it.copy(activeTab = ActiveTab.CATALOG, activeModal = null) }
+                    selectProduct(matchedProduct)
+                }
+            } else {
+                handleDeepLink(productId = null, tab = "catalog")
+            }
+            return
+        }
+
+        val cur = _uiState.value
+        if (!cur.isLoggedIn || cur.isLedgerConcealed) {
+            return
+        }
+
+        val isNotice = item.type.equals("notice", ignoreCase = true)
+        val resolvedTxId: Long? = if (isNotice) {
+            null
+        } else {
+            item.transactionId
+                ?: item.id.removePrefix("tx_notif_").takeIf { it != item.id }?.toLongOrNull()
+                ?: resolveMatchingTransactionId(item, cur.transactions)
+        }
+
+        _uiState.update {
+            it.copy(
+                activeTab = ActiveTab.LEDGER,
+                selectedProductId = null,
+                activeModal = null,
+                highlightedTransactionId = resolvedTxId,
+                highlightTriggerNonce = if (resolvedTxId != null) System.currentTimeMillis() else it.highlightTriggerNonce
+            )
+        }
+        if (cur.transactions.isEmpty()) {
+            refreshAll()
+        }
+    }
+
+    private fun resolveMatchingTransactionId(
+        item: AppNotification,
+        transactions: List<Transaction>
+    ): Long? {
+        if (transactions.isEmpty()) return null
+        val text = "${item.title} ${item.body}".lowercase()
+        val desiredType = when {
+            text.contains("जमा") || text.contains("भुगतान") || text.contains("deposit") ||
+                text.contains("payment") || text.contains("received") || text.contains("प्राप्त") -> "PAYMENT_DEPOSIT"
+            text.contains("वापसी") || text.contains("return") -> "GOODS_RETURNED"
+            text.contains("सामान") || text.contains("उधार") || text.contains("बिल") ||
+                text.contains("goods") || text.contains("purchase") || text.contains("bill") -> "GOODS_PROVIDED"
+            else -> null
+        }
+
+        val amountRegex = Regex("(?:₹|rs\\.?|inr)\\s*([0-9,]+(?:\\.[0-9]+)?)", RegexOption.IGNORE_CASE)
+        val parsedAmount = amountRegex.find(text)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.replace(",", "")
+            ?.toDoubleOrNull()
+
+        if (desiredType != null && parsedAmount != null) {
+            transactions.firstOrNull { tx ->
+                FormatUtils.normalizeTransactionType(tx.type) == desiredType &&
+                    kotlin.math.abs(tx.totalAmount - parsedAmount) < 0.02
+            }?.let { return it.id }
+        }
+        if (parsedAmount != null) {
+            transactions.firstOrNull { tx ->
+                kotlin.math.abs(tx.totalAmount - parsedAmount) < 0.02
+            }?.let { return it.id }
+        }
+        if (desiredType != null) {
+            transactions.firstOrNull { tx ->
+                FormatUtils.normalizeTransactionType(tx.type) == desiredType
+            }?.let { return it.id }
+        }
+        return transactions.firstOrNull()?.id
     }
 
     fun clearAllNotifications() {

@@ -2,6 +2,10 @@ package com.shreebartan.ranjhi.app.ui.screens
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -64,7 +69,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,8 +79,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -105,12 +115,15 @@ import com.shreebartan.ranjhi.app.ui.viewmodel.AppUiState
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun LedgerTab(
     state: AppUiState,
     onOpenQrModal: () -> Unit,
-    onPromoClick: () -> Unit
+    onPromoClick: () -> Unit,
+    onHighlightConsumed: () -> Unit = {}
 ) {
     val customer = state.customer ?: return
     val lang = state.language
@@ -217,7 +230,56 @@ fun LedgerTab(
             !shopProfile?.promoTargetSearch.isNullOrBlank()
         )
 
+    val listState = rememberLazyListState()
+    var glowingBillId by remember(customer.id) { mutableStateOf<String?>(null) }
+    var glowNonce by remember(customer.id) { mutableLongStateOf(0L) }
+
+    val billsStartIndex = (if (headerImageUrl.isNotEmpty() || liveAnnouncement.isNotEmpty()) 1 else 0) +
+        (if (restricted) 1 else 0) +
+        (if (!restricted && blockReminder != null) 1 else 0) +
+        1 + // customer_identity
+        1 + // financial_summary_card
+        (if (showPromo) 1 else 0) +
+        1 // ledger_controls
+
+    LaunchedEffect(state.highlightedTransactionId, state.highlightTriggerNonce, allGroupedBills) {
+        val targetTxId = state.highlightedTransactionId ?: return@LaunchedEffect
+        val billIndex = allGroupedBills.indexOfFirst { bill ->
+            bill.items.any { it.id == targetTxId }
+        }
+        if (billIndex < 0) {
+            if (!state.loadingLedger) {
+                onHighlightConsumed()
+            }
+            return@LaunchedEffect
+        }
+        val targetBill = allGroupedBills[billIndex]
+        filterType = LedgerFilterType.ALL
+        selectedMonth = "ALL"
+        searchQuery = ""
+        searchOpen = false
+        if (billIndex >= 10) {
+            showAllEntries = true
+        }
+        if (targetBill.isMultiItem) {
+            expandedBillIds[targetBill.id] = true
+        }
+        delay(110L)
+        val targetListIndex = (billsStartIndex + billIndex).coerceAtLeast(0)
+        runCatching {
+            listState.animateScrollToItem(index = targetListIndex, scrollOffset = -120)
+        }
+        glowingBillId = targetBill.id
+        glowNonce = state.highlightTriggerNonce
+        delay(2400L)
+        if (glowNonce == state.highlightTriggerNonce) {
+            glowingBillId = null
+            onHighlightConsumed()
+        }
+    }
+
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
@@ -1171,7 +1233,9 @@ fun LedgerTab(
                     onToggleExpand = {
                         expandedBillIds[bill.id] = !(expandedBillIds[bill.id] ?: false)
                     },
-                    lang = lang
+                    lang = lang,
+                    isHighlighted = glowingBillId == bill.id,
+                    highlightNonce = if (glowingBillId == bill.id) glowNonce else 0L
                 )
             }
 
@@ -1401,7 +1465,9 @@ private fun LedgerBillCard(
     bill: LedgerBillGroup,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
-    lang: AppLanguage
+    lang: AppLanguage,
+    isHighlighted: Boolean = false,
+    highlightNonce: Long = 0L
 ) {
     val normalizedType = FormatUtils.normalizeTransactionType(bill.type)
     val isDeposit = normalizedType == "PAYMENT_DEPOSIT"
@@ -1428,6 +1494,47 @@ private fun LedgerBillCard(
         else -> Color(0xFF991B1B)
     }
 
+    // Luminous light-pulse highlight animation when opened directly from a notification
+    val glowIntensity = remember(bill.id) { Animatable(0f) }
+    val lightSweep = remember(bill.id) { Animatable(-0.6f) }
+
+    LaunchedEffect(isHighlighted, highlightNonce) {
+        if (isHighlighted && highlightNonce > 0L) {
+            glowIntensity.snapTo(0f)
+            lightSweep.snapTo(-0.6f)
+            val sweepJob = launch {
+                lightSweep.animateTo(1.6f, animationSpec = tween(durationMillis = 780, easing = LinearEasing))
+                lightSweep.snapTo(-0.6f)
+                delay(120L)
+                lightSweep.animateTo(1.6f, animationSpec = tween(durationMillis = 780, easing = LinearEasing))
+            }
+            glowIntensity.animateTo(1f, animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing))
+            glowIntensity.animateTo(0.32f, animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing))
+            glowIntensity.animateTo(1f, animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing))
+            delay(220L)
+            glowIntensity.animateTo(0f, animationSpec = tween(durationMillis = 820, easing = FastOutSlowInEasing))
+            sweepJob.cancel()
+        } else {
+            glowIntensity.snapTo(0f)
+        }
+    }
+
+    val glowAlpha = glowIntensity.value
+    val glowFillColor = when {
+        isDeposit -> Color(0xFFD1FAE5)
+        isReturn -> Color(0xFFFEF08A)
+        else -> Color(0xFFFEF3C7)
+    }
+    val glowBorderColor = when {
+        isDeposit -> Color(0xFF059669)
+        isReturn -> Color(0xFFD97706)
+        else -> SbbColors.RoyalGold
+    }
+    val animatedBg = if (glowAlpha > 0.005f) lerp(cardBg, glowFillColor, glowAlpha * 0.9f) else cardBg
+    val animatedBorderColor = if (glowAlpha > 0.005f) lerp(cardBorder, glowBorderColor, glowAlpha) else cardBorder
+    val animatedBorderWidth = (1f + 1.8f * glowAlpha).dp
+    val animatedElevation = (0.5f + 9f * glowAlpha).dp
+
     val sign = if (isDeposit || isReturn) "-" else "+"
     val typeLabel = FormatUtils.getTransactionTypeLabel(bill.type, lang)
     val firstItem = bill.items.firstOrNull()
@@ -1442,12 +1549,32 @@ private fun LedgerBillCard(
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = cardBg,
-        border = BorderStroke(1.dp, cardBorder),
-        shadowElevation = 0.5.dp,
+        color = animatedBg,
+        border = BorderStroke(animatedBorderWidth, animatedBorderColor),
+        shadowElevation = animatedElevation,
         modifier = Modifier
             .fillMaxWidth()
             .then(if (bill.isMultiItem) Modifier.clickable(onClick = onToggleExpand) else Modifier)
+            .drawWithContent {
+                drawContent()
+                if (glowAlpha > 0.01f) {
+                    val beamCenterX = size.width * lightSweep.value
+                    val beamHalfWidth = size.width * 0.34f
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color(0xFFFFFBEB).copy(alpha = 0.65f * glowAlpha),
+                                Color.White.copy(alpha = 0.85f * glowAlpha),
+                                Color(0xFFFFFBEB).copy(alpha = 0.55f * glowAlpha),
+                                Color.Transparent
+                            ),
+                            start = Offset(beamCenterX - beamHalfWidth, 0f),
+                            end = Offset(beamCenterX + beamHalfWidth, size.height)
+                        )
+                    )
+                }
+            }
     ) {
         Row(
             modifier = Modifier

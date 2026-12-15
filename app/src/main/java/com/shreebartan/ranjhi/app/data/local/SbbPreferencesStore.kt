@@ -116,6 +116,22 @@ class SbbPreferencesStore(private val context: Context) {
         }
     }
 
+    suspend fun removePushNotification(id: String) {
+        context.sbbDataStore.edit { prefs ->
+            val current = decodeOrNull<List<AppNotification>>(prefs[KEY_PUSH_NOTIFICATIONS]) ?: emptyList()
+            val updated = current.filterNot { it.id == id }
+            if (updated.isEmpty()) {
+                prefs.remove(KEY_PUSH_NOTIFICATIONS)
+            } else {
+                prefs[KEY_PUSH_NOTIFICATIONS] = json.encodeToString(updated)
+            }
+            val dismissed = ((decodeOrNull<List<String>>(prefs[KEY_DISMISSED_NOTIFICATION_IDS]) ?: emptyList()) + id)
+                .distinct()
+                .takeLast(150)
+            prefs[KEY_DISMISSED_NOTIFICATION_IDS] = json.encodeToString(dismissed)
+        }
+    }
+
     suspend fun clearAllPushNotifications() {
         context.sbbDataStore.edit { prefs ->
             prefs.remove(KEY_PUSH_NOTIFICATIONS)

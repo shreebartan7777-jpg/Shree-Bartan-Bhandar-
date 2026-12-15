@@ -778,7 +778,8 @@ private fun SbbRootApp(
                     ActiveTab.LEDGER -> LedgerTab(
                         state = state,
                         onOpenQrModal = { viewModel.openModal(ActiveModal.QR_PAYMENT) },
-                        onPromoClick = { viewModel.handlePromoBannerClick() }
+                        onPromoClick = { viewModel.handlePromoBannerClick() },
+                        onHighlightConsumed = { viewModel.clearHighlightedTransaction() }
                     )
                     ActiveTab.CATALOG -> CatalogTab(
                         state = state,
@@ -805,15 +806,11 @@ private fun SbbRootApp(
                 state = state,
                 bellCenterXPx = bellCenterXPx,
                 onDismiss = { viewModel.openModal(null) },
-                onMarkRead = { viewModel.markNotificationRead(it) },
+                onDismissNotification = { viewModel.dismissNotification(it) },
                 onMarkAllRead = { viewModel.markAllNotificationsRead() },
                 onClearAll = { viewModel.clearAllNotifications() },
                 onSelectNotification = { item ->
-                    viewModel.markNotificationRead(item.id)
-                    viewModel.openModal(null)
-                    if (item.productId != null || !item.tab.isNullOrBlank()) {
-                        viewModel.handleDeepLink(productId = item.productId, tab = item.tab)
-                    }
+                    viewModel.openNotification(item)
                 }
             )
         }

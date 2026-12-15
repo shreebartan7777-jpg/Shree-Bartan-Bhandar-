@@ -43,10 +43,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -67,16 +69,20 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1261,13 +1267,14 @@ private enum class NotificationFilterTab {
     OFFERS
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsFloatingDropdown(
     visible: Boolean,
     state: AppUiState,
     bellCenterXPx: Float,
     onDismiss: () -> Unit,
-    onMarkRead: (String) -> Unit,
+    onDismissNotification: (String) -> Unit,
     onMarkAllRead: () -> Unit,
     onClearAll: () -> Unit,
     onSelectNotification: (com.shreebartan.ranjhi.app.data.model.AppNotification) -> Unit
@@ -1541,8 +1548,8 @@ fun NotificationsFloatingDropdown(
                                 .fillMaxWidth()
                                 .heightIn(max = 390.dp)
                                 .verticalScroll(rememberScrollState())
-                                .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (filteredItems.isEmpty()) {
                                 Column(
@@ -1614,6 +1621,21 @@ fun NotificationsFloatingDropdown(
                                             )
                                         }
 
+                                        val dismissState = rememberSwipeToDismissBoxState(
+                                            confirmValueChange = { value ->
+                                                if (!isClearing && (
+                                                        value == SwipeToDismissBoxValue.StartToEnd ||
+                                                            value == SwipeToDismissBoxValue.EndToStart
+                                                        )
+                                                ) {
+                                                    onDismissNotification(item.id)
+                                                    true
+                                                } else {
+                                                    false
+                                                }
+                                            }
+                                        )
+
                                         AnimatedVisibility(
                                             visible = isCardVisible,
                                             exit = slideOutHorizontally(
@@ -1625,164 +1647,212 @@ fun NotificationsFloatingDropdown(
                                                 animationSpec = tween(durationMillis = 190)
                                             )
                                         ) {
-                                            Surface(
-                                                onClick = { if (!isClearing) onSelectNotification(item) },
-                                                shape = RoundedCornerShape(16.dp),
-                                                color = if (isUnread) Color(0xFFFFFBF2) else SbbColors.PureWhite,
-                                                border = BorderStroke(
-                                                    width = if (isUnread) 1.3.dp else 1.dp,
-                                                    color = if (isUnread) SbbColors.RoyalGoldLight else SbbColors.Slate200
-                                                ),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(12.dp),
-                                                    verticalAlignment = Alignment.Top,
-                                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                                ) {
-                                                    // Left: Thumbnail photo (if available) or clean icon circle
-                                                    if (!item.imageUrl.isNullOrBlank()) {
-                                                        val thumbReq = remember(item.imageUrl) {
-                                                            ImageRequest.Builder(context)
-                                                                .data(FormatUtils.getCatalogThumbnailUrl(item.imageUrl, widthPx = 160))
-                                                                .size(160)
-                                                                .crossfade(true)
-                                                                .diskCachePolicy(CachePolicy.ENABLED)
-                                                                .memoryCachePolicy(CachePolicy.ENABLED)
-                                                                .build()
-                                                        }
-                                                        AsyncImage(
-                                                            model = thumbReq,
-                                                            contentDescription = item.title,
-                                                            contentScale = ContentScale.Crop,
-                                                            modifier = Modifier
-                                                                .size(44.dp)
-                                                                .clip(CircleShape)
-                                                                .border(1.dp, SbbColors.Slate200, CircleShape)
-                                                        )
+                                            SwipeToDismissBox(
+                                                state = dismissState,
+                                                enableDismissFromStartToEnd = !isClearing,
+                                                enableDismissFromEndToStart = !isClearing,
+                                                backgroundContent = {
+                                                    val dir = dismissState.dismissDirection
+                                                    val isSwiping = dir == SwipeToDismissBoxValue.StartToEnd ||
+                                                        dir == SwipeToDismissBoxValue.EndToStart
+                                                    val bgColor = if (isSwiping) Color(0xFFFEE2E2) else Color.Transparent
+                                                    val alignment = if (dir == SwipeToDismissBoxValue.StartToEnd) {
+                                                        Alignment.CenterStart
                                                     } else {
-                                                        Box(
-                                                            contentAlignment = Alignment.Center,
-                                                            modifier = Modifier
-                                                                .size(42.dp)
-                                                                .clip(CircleShape)
-                                                                .background(pillBg.copy(alpha = 0.12f))
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = pillIcon,
-                                                                contentDescription = null,
-                                                                tint = pillBg,
-                                                                modifier = Modifier.size(21.dp)
-                                                            )
-                                                        }
+                                                        Alignment.CenterEnd
                                                     }
-
-                                                    // Right: Pill + Timestamp + Title + Body + Crisp Action Chip
-                                                    Column(
-                                                        modifier = Modifier.weight(1f),
-                                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                    Box(
+                                                        contentAlignment = alignment,
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .clip(RoundedCornerShape(14.dp))
+                                                            .background(bgColor)
+                                                            .padding(horizontal = 16.dp)
                                                     ) {
-                                                        Row(
-                                                            modifier = Modifier.fillMaxWidth(),
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.SpaceBetween
-                                                        ) {
-                                                            Surface(
-                                                                shape = RoundedCornerShape(999.dp),
-                                                                color = pillBg
+                                                        if (isSwiping) {
+                                                            Row(
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                             ) {
-                                                                Text(
-                                                                    text = pillText,
-                                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                                        fontSize = 11.sp,
-                                                                        fontWeight = FontWeight.Bold
-                                                                    ),
-                                                                    color = SbbColors.PureWhite,
-                                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                                                Icon(
+                                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                                    contentDescription = lang.pick("हटाएँ", "Dismiss"),
+                                                                    tint = SbbColors.Rose600,
+                                                                    modifier = Modifier.size(19.dp)
                                                                 )
-                                                            }
-                                                            if (timeLabel.isNotBlank()) {
                                                                 Text(
-                                                                    text = timeLabel,
-                                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                                        fontSize = 11.5.sp
-                                                                    ),
-                                                                    color = SbbColors.Slate500
-                                                                )
-                                                            }
-                                                        }
-
-                                                        Text(
-                                                            text = item.title,
-                                                            style = MaterialTheme.typography.titleSmall.copy(
-                                                                fontSize = 15.sp,
-                                                                fontWeight = FontWeight.Bold
-                                                            ),
-                                                            color = SbbColors.InkPrimary,
-                                                            maxLines = 2,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-
-                                                        if (item.body.isNotBlank()) {
-                                                            Text(
-                                                                text = item.body,
-                                                                style = MaterialTheme.typography.bodyMedium.copy(
-                                                                    fontSize = 13.sp,
-                                                                    lineHeight = 18.sp
-                                                                ),
-                                                                color = SbbColors.Slate700,
-                                                                maxLines = 3,
-                                                                overflow = TextOverflow.Ellipsis
-                                                            )
-                                                        }
-
-                                                        Spacer(modifier = Modifier.height(2.dp))
-
-                                                        Row(
-                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                            verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                            Surface(
-                                                                onClick = { if (!isClearing) onSelectNotification(item) },
-                                                                shape = RoundedCornerShape(9.dp),
-                                                                color = SbbColors.PureWhite,
-                                                                border = BorderStroke(1.dp, SbbColors.Slate200)
-                                                            ) {
-                                                                Text(
-                                                                    text = lang.pick("विवरण देखें", "View Details"),
+                                                                    text = lang.pick("हटाएँ", "Remove"),
                                                                     style = MaterialTheme.typography.labelMedium.copy(
                                                                         fontSize = 12.5.sp,
-                                                                        fontWeight = FontWeight.SemiBold
+                                                                        fontWeight = FontWeight.Bold
                                                                     ),
-                                                                    color = SbbColors.InkPrimary,
-                                                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                                                    color = SbbColors.Rose600
                                                                 )
                                                             }
-                                                            if (isUnread) {
-                                                                Surface(
-                                                                    onClick = { if (!isClearing) onMarkRead(item.id) },
-                                                                    shape = RoundedCornerShape(9.dp),
-                                                                    color = SbbColors.Amber50,
-                                                                    border = BorderStroke(1.dp, SbbColors.RoyalGoldLight)
-                                                                ) {
-                                                                    Text(
-                                                                        text = lang.pick("पढ़ा हुआ करें", "Mark Read"),
-                                                                        style = MaterialTheme.typography.labelMedium.copy(
-                                                                            fontSize = 12.5.sp,
-                                                                            fontWeight = FontWeight.SemiBold
-                                                                        ),
-                                                                        color = SbbColors.BrandMaroon,
-                                                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
-                                                                    )
-                                                                }
+                                                        }
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("notif_swipe_${item.id}")
+                                            ) {
+                                                Surface(
+                                                    onClick = { if (!isClearing) onSelectNotification(item) },
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = if (isUnread) Color(0xFFFFFBF2) else SbbColors.PureWhite,
+                                                    border = BorderStroke(
+                                                        width = if (isUnread) 1.2.dp else 1.dp,
+                                                        color = if (isUnread) SbbColors.RoyalGoldLight else SbbColors.Slate200
+                                                    ),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .testTag("notif_card_${item.id}")
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                    ) {
+                                                        // Left: Compact Thumbnail photo or clean icon circle
+                                                        if (!item.imageUrl.isNullOrBlank()) {
+                                                            val thumbReq = remember(item.imageUrl) {
+                                                                ImageRequest.Builder(context)
+                                                                    .data(FormatUtils.getCatalogThumbnailUrl(item.imageUrl, widthPx = 140))
+                                                                    .size(140)
+                                                                    .crossfade(true)
+                                                                    .diskCachePolicy(CachePolicy.ENABLED)
+                                                                    .memoryCachePolicy(CachePolicy.ENABLED)
+                                                                    .build()
+                                                            }
+                                                            AsyncImage(
+                                                                model = thumbReq,
+                                                                contentDescription = item.title,
+                                                                contentScale = ContentScale.Crop,
+                                                                modifier = Modifier
+                                                                    .size(38.dp)
+                                                                    .clip(CircleShape)
+                                                                    .border(1.dp, SbbColors.Slate200, CircleShape)
+                                                            )
+                                                        } else {
+                                                            Box(
+                                                                contentAlignment = Alignment.Center,
+                                                                modifier = Modifier
+                                                                    .size(36.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(pillBg.copy(alpha = 0.12f))
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = pillIcon,
+                                                                    contentDescription = null,
+                                                                    tint = pillBg,
+                                                                    modifier = Modifier.size(19.dp)
+                                                                )
                                                             }
                                                         }
+
+                                                        // Middle: Compact Pill + Time + Title + Body
+                                                        Column(
+                                                            modifier = Modifier.weight(1f),
+                                                            verticalArrangement = Arrangement.spacedBy(2.5.dp)
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.SpaceBetween
+                                                            ) {
+                                                                Surface(
+                                                                    shape = RoundedCornerShape(999.dp),
+                                                                    color = pillBg
+                                                                ) {
+                                                                    Text(
+                                                                        text = pillText,
+                                                                        style = MaterialTheme.typography.labelSmall.copy(
+                                                                            fontSize = 10.sp,
+                                                                            fontWeight = FontWeight.Bold
+                                                                        ),
+                                                                        color = SbbColors.PureWhite,
+                                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                                    )
+                                                                }
+                                                                Row(
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                                ) {
+                                                                    if (timeLabel.isNotBlank()) {
+                                                                        Text(
+                                                                            text = timeLabel,
+                                                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                                                fontSize = 10.5.sp
+                                                                            ),
+                                                                            color = SbbColors.Slate500
+                                                                        )
+                                                                    }
+                                                                    if (isUnread) {
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .size(7.dp)
+                                                                                .clip(CircleShape)
+                                                                                .background(SbbColors.BrandMaroon)
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
+
+                                                            Text(
+                                                                text = item.title,
+                                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                                    fontSize = 14.sp,
+                                                                    lineHeight = 18.sp,
+                                                                    fontWeight = FontWeight.Bold
+                                                                ),
+                                                                color = SbbColors.InkPrimary,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+
+                                                            if (item.body.isNotBlank()) {
+                                                                Text(
+                                                                    text = item.body,
+                                                                    style = MaterialTheme.typography.bodySmall.copy(
+                                                                        fontSize = 12.sp,
+                                                                        lineHeight = 16.sp
+                                                                    ),
+                                                                    color = SbbColors.Slate700,
+                                                                    maxLines = 2,
+                                                                    overflow = TextOverflow.Ellipsis
+                                                                )
+                                                            }
+                                                        }
+
+                                                        // Right: Subtle chevron cue for direct tap-to-open
+                                                        Icon(
+                                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                                            contentDescription = null,
+                                                            tint = SbbColors.Slate500,
+                                                            modifier = Modifier.size(18.dp)
+                                                        )
                                                     }
                                                 }
                                             }
                                         }
                                     }
                                 }
+
+                                // Subtle compact hint for tap-to-open & swipe-to-dismiss
+                                Text(
+                                    text = lang.pick(
+                                        "खोलने के लिए टैप करें · हटाने के लिए दाएँ या बाएँ स्वाइप करें",
+                                        "Tap to open · Swipe left or right to dismiss"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.sp
+                                    ),
+                                    color = SbbColors.Slate500,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 2.dp)
+                                )
                             }
                         }
                     }

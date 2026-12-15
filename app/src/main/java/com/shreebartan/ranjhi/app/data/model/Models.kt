@@ -341,6 +341,7 @@ data class AppNotification(
     val timestampMs: Long = 0L,
     val type: String = "general",
     val productId: Long? = null,
+    val transactionId: Long? = null,
     val tab: String? = null,
     val imageUrl: String? = null
 )

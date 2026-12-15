@@ -82,6 +82,10 @@ class SbbFirebaseMessagingService : FirebaseMessagingService() {
             ?: data["product_id"]?.toLongOrNull()
             ?: parsedUri?.getQueryParameter("productId")?.toLongOrNull()
 
+        val transactionId = data["transactionId"]?.toLongOrNull()
+            ?: data["transaction_id"]?.toLongOrNull()
+            ?: parsedUri?.getQueryParameter("transactionId")?.toLongOrNull()
+
         val rawTarget = (data["tab"] ?: data["route"] ?: data["type"] ?: parsedUri?.getQueryParameter("tab")).orEmpty().lowercase()
         val targetTab = when {
             productId != null -> "catalog"
@@ -102,6 +106,7 @@ class SbbFirebaseMessagingService : FirebaseMessagingService() {
                         timestampMs = System.currentTimeMillis(),
                         type = if (productId != null) "product" else targetTab,
                         productId = productId,
+                        transactionId = transactionId,
                         tab = targetTab,
                         imageUrl = imageUrl
                     )
