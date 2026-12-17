@@ -33,8 +33,6 @@ data class ShopProfile(
     @SerialName("owner_name") val ownerName: String? = null,
     val phone: String? = null,
     val address: String? = null,
-    @SerialName("upi_id") val upiId: String? = null,
-    @SerialName("qr_code_url") val qrCodeUrl: String? = null,
     @SerialName("banner_url") val bannerUrl: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
     @SerialName("header_image_url") val headerImageUrl: String? = null,
@@ -117,9 +115,7 @@ data class Product(
     @SerialName("image_url") val imageUrl: String? = null,
     val warranty: String? = null,
     @SerialName("warranty_period") val warrantyPeriod: String? = null,
-    @SerialName("warranty_info") val warrantyInfo: String? = null,
-    @SerialName("cash_only") val cashOnly: Boolean? = null,
-    @SerialName("only_cash") val onlyCash: Boolean? = null
+    @SerialName("warranty_info") val warrantyInfo: String? = null
 )
 
 @Serializable
@@ -326,11 +322,6 @@ enum class HighlightType {
 data class ProductHighlight(
     val type: HighlightType,
     val label: String
-)
-
-data class PaymentQrConfig(
-    val images: List<String>,
-    val upiId: String?
 )
 
 @Serializable

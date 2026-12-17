@@ -274,7 +274,6 @@ fun CatalogProductCard(
     val sellingUnitLabel = remember(sizeOptions, lang) {
         FormatUtils.formatSellingUnitDisplay(sizeOptions?.packUnit, lang)
     }
-    val isCashOnly = remember(product) { FormatUtils.isProductCashOnly(product) }
     val localizedName = remember(product, lang) { BilingualCatalog.localizeCatalogText(product.name, lang) }
     val mainCatLabel = remember(product.metalType, lang) {
         val raw = product.metalType?.trim().orEmpty()
@@ -553,26 +552,6 @@ fun CatalogProductCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
-
-                if (isCashOnly) {
-                    Surface(
-                        shape = RoundedCornerShape(5.dp),
-                        color = SbbColors.Crimson50,
-                        border = BorderStroke(0.6.dp, Color(0xFFEA580C))
-                    ) {
-                        Text(
-                            text = lang.pick("💵 केवल नकद", "💵 Cash Only"),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = if (isCompactGrid) 8.5.sp else 9.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = Color(0xFFC2410C),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                        )
-                    }
                 }
             }
         }

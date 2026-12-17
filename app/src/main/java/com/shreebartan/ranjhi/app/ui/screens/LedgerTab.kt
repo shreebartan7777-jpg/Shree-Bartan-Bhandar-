@@ -47,7 +47,6 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Verified
@@ -446,8 +445,8 @@ fun LedgerTab(
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = lang.pick(
-                                "आपकी पेमेंट पिछले ${blockReminder.daysSincePayment} दिनों से प्राप्त नहीं हुई है। कृपया जल्द से जल्द भुगतान जमा करें।",
-                                "Payment has been overdue for ${blockReminder.daysSincePayment} days. Please deposit soon to keep credit active."
+                                "पिछले ${blockReminder.daysSincePayment} दिनों से कोई जमा प्रविष्टि दर्ज नहीं हुई है। कृपया दुकान पर जाकर अपना बकाया हिसाब अपडेट कराएँ।",
+                                "No deposit entry recorded for ${blockReminder.daysSincePayment} days. Please visit the shop to settle your ledger balance."
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = SbbColors.InkPrimary
@@ -608,7 +607,7 @@ fun LedgerTab(
             }
         }
 
-        // Signature 50/50 Maroon & Gold Net Due + QR Payment Hero Card (Balanced Reference Proportions)
+        // Signature Maroon & Gold Net Due Summary Hero Card
         item(key = "financial_summary_card") {
             val isSettled = abs(summary.netBalance) < 0.005
             val isAdvance = summary.netBalance <= -0.005

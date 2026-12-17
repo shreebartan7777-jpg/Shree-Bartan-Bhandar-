@@ -49,16 +49,15 @@ import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CurrencyRupee
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Straighten
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Whatshot
@@ -149,7 +148,6 @@ fun ProductDetailScreen(
         FormatUtils.formatSellingUnitDisplay(sizeOptions?.packUnit, lang)
     }
     val sizeRates = remember(product) { FormatUtils.parseProductSizeRates(product) }
-    val isCashOnly = remember(product) { FormatUtils.isProductCashOnly(product) }
     val warranty = remember(product, lang) { FormatUtils.getProductWarranty(product, lang) }
     val highlights = remember(product, lang) { FormatUtils.extractProductHighlights(product, lang) }
     val cleanDescription = remember(product) { FormatUtils.getCleanProductDescription(product.description) }
@@ -251,9 +249,6 @@ fun ProductDetailScreen(
                         )
                         append("• ${lang.pick("कीमत", "Price")}: $unitRateText\n")
                     }
-                }
-                if (isCashOnly) {
-                    append("• ${lang.pick("नोट: केवल नकद", "Note: Cash Only")}\n")
                 }
                 if (customer != null) {
                     append("\n${lang.pick("ग्राहक", "Customer")}: ${customer.name}")
@@ -1147,32 +1142,6 @@ fun ProductDetailScreen(
                             }
                         }
 
-                        // Cash-only notice (Red/Orange badge)
-                        if (isCashOnly) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = SbbColors.Crimson50,
-                                border = BorderStroke(1.dp, Color(0xFFEA580C)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = lang.pick(
-                                            "💵 केवल नकद (उधार उपलब्ध नहीं)",
-                                            "💵 Cash Only (No credit available)"
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFFC2410C),
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                        }
-
                         if (cleanDescription.isNotEmpty()) {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
@@ -1191,7 +1160,7 @@ fun ProductDetailScreen(
                 }
             }
 
-            // 4-Item Service & Replacement Assurance Strip
+            // 3-Item In-Shop Service & Replacement Assurance Strip (No online refund / pickup claims)
             item(key = "service_assurance_strip") {
                 Card(
                     modifier = Modifier
@@ -1230,22 +1199,17 @@ fun ProductDetailScreen(
                         ) {
                             AssuranceBadgeItem(
                                 icon = Icons.Rounded.VerifiedUser,
-                                label = lang.pick("7 दिन समस्या समाधान", "7 Days Resolution"),
+                                label = lang.pick("7 दिन समस्या समाधान", "7 Days Support"),
                                 modifier = Modifier.weight(1f)
                             )
                             AssuranceBadgeItem(
-                                icon = Icons.Rounded.LocalShipping,
-                                label = lang.pick("पिक व ड्रॉप सेवा", "Pick & Drop"),
-                                modifier = Modifier.weight(1f)
-                            )
-                            AssuranceBadgeItem(
-                                icon = Icons.Rounded.CurrencyRupee,
-                                label = lang.pick("100% तक रिफंड", "Up to 100% Refund"),
+                                icon = Icons.Rounded.Storefront,
+                                label = lang.pick("जबलपुर दुकान सहायता", "Jabalpur Shop Help"),
                                 modifier = Modifier.weight(1f)
                             )
                             AssuranceBadgeItem(
                                 icon = Icons.Rounded.Autorenew,
-                                label = lang.pick("पीस टू पीस बदली", "Piece Replace"),
+                                label = lang.pick("चुनिंदा बदली सुविधा", "Select Replacement"),
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -1271,7 +1235,7 @@ fun ProductDetailScreen(
                 },
                 sellingUnitLabel?.takeIf { it.isNotBlank() }?.let {
                     Triple(
-                        Icons.Rounded.LocalShipping,
+                        Icons.Rounded.Layers,
                         lang.pick("पैक / बिक्री इकाई", "Pack / Selling Unit"),
                         it
                     )
@@ -1392,7 +1356,7 @@ fun ProductDetailScreen(
             containerColor = SbbColors.PureWhite,
             title = {
                 Text(
-                    text = lang.pick("सेवा एवं बदलाव आश्वासन", "Service & Replacement Assurance"),
+                    text = lang.pick("दुकान सेवा एवं बदली नियम", "In-Shop Service & Replacement Terms"),
                     style = MaterialTheme.typography.titleLarge,
                     color = SbbColors.BrandMaroon
                 )
@@ -1401,15 +1365,24 @@ fun ProductDetailScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AssuranceDetailRow(
                         lang.pick("7 दिन समस्या समाधान", "7 Days Issue Resolution"),
-                        lang.pick("खरीद के 7 दिनों के भीतर किसी भी विनिर्माण दोष का त्वरित समाधान।", "Quick resolution for any manufacturing defect within 7 days of purchase.")
+                        lang.pick(
+                            "खरीद के 7 दिनों के भीतर किसी भी विनिर्माण दोष के लिए दुकान पर जांच एवं समाधान सहायता।",
+                            "In-shop inspection and support for any manufacturing defect within 7 days of purchase."
+                        )
                     )
                     AssuranceDetailRow(
-                        lang.pick("स्थानीय पिक व ड्रॉप सेवा", "Local Pick & Drop Support"),
-                        lang.pick("रांझी एवं आसपास के क्षेत्रों में सुविधाजनक सहायता उपलब्ध।", "Convenient local shop support available in Ranjhi & nearby Jabalpur areas.")
+                        lang.pick("जबलपुर दुकान सहायता", "Jabalpur Local Shop Support"),
+                        lang.pick(
+                            "जबलपुर के क्षेत्रों में ग्राहकों के लिए दुकान पर सुविधाजनक एवं सीधी सहायता उपलब्ध।",
+                            "Convenient in-shop customer assistance available for Jabalpur areas."
+                        )
                     )
                     AssuranceDetailRow(
-                        lang.pick("पीस टू पीस रिप्लेसमेंट / रिफंड", "Piece-to-Piece Replacement / Refund"),
-                        lang.pick("बदलाव योग्य स्थिति में पीस टू पीस बदली या 100% तक रिफंड की सुविधा।", "Piece-to-piece replacement or up to 100% refund on eligible unused/defective items.")
+                        lang.pick("पीस-टू-पीस रिप्लेसमेंट नियम", "Piece-to-Piece Replacement Terms"),
+                        lang.pick(
+                            "पीस-टू-पीस रिप्लेसमेंट केवल चुनिंदा स्टेनलेस स्टील के कुछ खास बर्तनों और इलेक्ट्रॉनिक उपकरणों में ही मान्य रहेगा (दुकान पर जांच के अनुसार)।",
+                            "Piece-to-piece replacement is applicable only on select stainless steel utensils and electronic appliances (subject to in-shop inspection)."
+                        )
                     )
                 }
             },

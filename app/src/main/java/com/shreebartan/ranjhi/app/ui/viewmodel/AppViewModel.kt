@@ -12,7 +12,6 @@ import com.shreebartan.ranjhi.app.data.model.Customer
 import com.shreebartan.ranjhi.app.data.model.DemoAuthConfigResponse
 import com.shreebartan.ranjhi.app.data.model.Folder
 import com.shreebartan.ranjhi.app.data.model.LedgerWindowMeta
-import com.shreebartan.ranjhi.app.data.model.PaymentQrConfig
 import com.shreebartan.ranjhi.app.data.model.Product
 import com.shreebartan.ranjhi.app.data.model.ShopProfile
 import com.shreebartan.ranjhi.app.data.model.Transaction
@@ -111,7 +110,7 @@ data class AppUiState(
 ) {
     val catalogProducts: List<Product>
         get() = rawProducts
-            .filter { !FormatUtils.isPaymentQrProduct(it, shopProfile) }
+            .filter { !FormatUtils.isPaymentQrProduct(it) }
             .distinctBy { it.id }
 
     val catalogEnabled: Boolean
@@ -1143,7 +1142,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 val fetched = api.fetchProductById(productId).getOrNull()
-                if (fetched != null && !FormatUtils.isPaymentQrProduct(fetched, _uiState.value.shopProfile)) {
+                if (fetched != null && !FormatUtils.isPaymentQrProduct(fetched)) {
                     _uiState.update { st ->
                         val merged = if (st.rawProducts.any { it.id == fetched.id }) {
                             st.rawProducts

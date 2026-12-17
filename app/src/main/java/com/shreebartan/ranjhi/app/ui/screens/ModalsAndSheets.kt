@@ -63,6 +63,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -714,6 +715,36 @@ fun GuestMenuDialog(
                         )
                     }
                 }
+
+                var guestPrivacyOpen by remember { mutableStateOf(false) }
+                TextButton(
+                    onClick = { guestPrivacyOpen = true },
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .heightIn(min = 48.dp)
+                        .testTag("guest_privacy_policy_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VerifiedUser,
+                        contentDescription = null,
+                        tint = SbbColors.BrandMaroon,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = lang.pick("गोपनीयता नीति (Privacy Policy)", "Privacy Policy"),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SbbColors.BrandMaroon,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                if (guestPrivacyOpen) {
+                    PrivacyPolicyDialog(
+                        shopProfile = null,
+                        lang = lang,
+                        onDismiss = { guestPrivacyOpen = false }
+                    )
+                }
             }
         }
     }
@@ -909,6 +940,7 @@ fun AboutAppDialog(
     val address = shopProfile?.address?.takeIf { it.isNotBlank() }
         ?: lang.pick("बड़ा पत्थर, रांझी, JDA मार्केट के पास, जबलपुर (म.प्र.)", "Bada Patthar, Ranjhi, Near JDA Market, Jabalpur (M.P.)")
     val supportEmail = "shreebartan7777@gmail.com"
+    var showPrivacyPolicy by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -981,13 +1013,36 @@ fun AboutAppDialog(
 
                 Text(
                     text = lang.pick(
-                        "यह $shopName का आधिकारिक डिजिटल खाता बही, PDF स्टेटमेंट एवं बर्तन कैटलॉग Android ऐप है।",
-                        "Official digital ledger, PDF statement & utensils catalog Android app for $shopName."
+                        "यह $shopName का आधिकारिक डिजिटल खाता बही, PDF स्टेटमेंट एवं बर्तन कैटलॉग Android ऐप है। सभी लेन-देन और खरीदारी सीधे दुकान पर ही होती है (ऐप में कोई ऑनलाइन पेमेंट नहीं है)।",
+                        "Official digital ledger, PDF statement & utensils showcase Android app for $shopName. All purchases and settlements take place directly at the shop (no in-app payments)."
                     ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = SbbColors.Slate700,
                     textAlign = TextAlign.Center
                 )
+
+                OutlinedButton(
+                    onClick = { showPrivacyPolicy = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("about_privacy_policy_btn"),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, SbbColors.BrandMaroon.copy(alpha = 0.4f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VerifiedUser,
+                        contentDescription = null,
+                        tint = SbbColors.BrandMaroon,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = lang.pick("गोपनीयता नीति (Privacy Policy)", "Privacy Policy"),
+                        color = SbbColors.BrandMaroon,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
 
                 OutlinedButton(
                     onClick = {
@@ -998,7 +1053,9 @@ fun AboutAppDialog(
                             lang = lang
                         )
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Rounded.Email, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1030,6 +1087,194 @@ fun AboutAppDialog(
                     Text(lang.pick("WhatsApp पर संपर्क करें", "Chat on WhatsApp"))
                 }
             }
+        }
+    }
+
+    if (showPrivacyPolicy) {
+        PrivacyPolicyDialog(
+            shopProfile = shopProfile,
+            lang = lang,
+            onDismiss = { showPrivacyPolicy = false }
+        )
+    }
+}
+
+@Composable
+fun PrivacyPolicyDialog(
+    shopProfile: ShopProfile?,
+    lang: AppLanguage,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val shopName = FormatUtils.resolveShopDisplayName(shopProfile?.shopName, lang)
+    val phone = shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
+    val address = shopProfile?.address?.takeIf { it.isNotBlank() }
+        ?: lang.pick(
+            "बड़ा पत्थर, रांझी, JDA मार्केट के पास, जबलपुर (म.प्र.)",
+            "Bada Patthar, Ranjhi, Near JDA Market, Jabalpur (M.P.)"
+        )
+    val supportEmail = "shreebartan7777@gmail.com"
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = SbbColors.PureWhite),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 640.dp)
+                .testTag("privacy_policy_dialog")
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(SbbColors.BrandMaroon, SbbColors.BrandMaroonDeep)
+                            )
+                        )
+                        .padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.VerifiedUser,
+                            contentDescription = null,
+                            tint = SbbColors.Amber300,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = lang.pick("गोपनीयता नीति", "Privacy Policy"),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = SbbColors.PureWhite
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = lang.pick("बंद करें", "Close"),
+                            tint = SbbColors.PureWhite
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "$shopName — $address",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SbbColors.BrandMaroon,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    PrivacySectionBlock(
+                        title = lang.pick("1. ऐप का उद्देश्य (कोई ऑनलाइन पेमेंट नहीं)", "1. App Purpose (No In-App Payments)"),
+                        body = lang.pick(
+                            "यह ऐप $shopName के ग्राहकों को अपनी दुकान का उधारी व जमा खाता देखने, PDF स्टेटमेंट डाउनलोड करने और दुकान में उपलब्ध नए बर्तनों का कैटलॉग देखने के लिए बनाया गया है। ऐप के अंदर कोई भी ऑनलाइन खरीदारी, कार्ट, चेकआउट या पेमेंट प्रोसेसिंग नहीं होती — सभी लेन-देन केवल दुकान पर ही होते हैं।",
+                            "This app allows customers of $shopName to view their shop credit/deposit ledger, download PDF statements, and browse utensils available at the store. No online purchases, checkout, or in-app payment processing take place in this app; all transactions happen directly at the physical store."
+                        )
+                    )
+
+                    PrivacySectionBlock(
+                        title = lang.pick("2. उपयोग की जाने वाली जानकारी", "2. Information We Use"),
+                        body = lang.pick(
+                            "खाता खोलने के लिए केवल आपका पंजीकृत WhatsApp मोबाइल नंबर, ग्राहक का नाम व दुकान खाता विवरण, और खाता/नए स्टॉक अलर्ट भेजने के लिए Firebase Notification टोकन उपयोग किया जाता है। यह ऐप आपकी बैकग्राउंड लोकेशन, कॉन्टैक्ट्स, कॉल लॉग या फ़ोन की फ़ाइलें एकत्र नहीं करता।",
+                            "For account access, we only use your registered WhatsApp mobile number, customer name/ledger records managed by the shop, and a Firebase Cloud Messaging token for ledger & catalog alerts. This app does not collect background location, contacts, call logs, or personal device files."
+                        )
+                    )
+
+                    PrivacySectionBlock(
+                        title = lang.pick("3. डेटा सुरक्षा व अनुमतियाँ", "3. Data Security & Permissions"),
+                        body = lang.pick(
+                            "सभी डेटा सुरक्षित HTTPS के माध्यम से भेजा जाता है और केवल आपका खाता दिखाने व दुकान से सहायता देने के लिए उपयोग किया जाता है। हम आपका डेटा किसी तीसरे पक्ष या विज्ञापन कंपनी को न तो बेचते हैं और न ही साझा करते हैं। वैकल्पिक सुरक्षा हेतु फ़िंगरप्रिंट/पिन ऐप लॉक की सुविधा दी गई है।",
+                            "All communication uses encrypted HTTPS and is used strictly to show your ledger and assist with shop inquiries. We never sell or share user data with third-party advertisers. Optional device Biometric/PIN app lock is available for local privacy."
+                        )
+                    )
+
+                    PrivacySectionBlock(
+                        title = lang.pick("4. डेटा हटाना एवं संपर्क", "4. Data Deletion & Support"),
+                        body = lang.pick(
+                            "अपना खाता डेटा अपडेट कराने, सुधार कराने या हटवाने के लिए आप सीधे $supportEmail पर ईमेल कर सकते हैं या दुकान के नंबर $phone पर संपर्क कर सकते हैं।",
+                            "To update, correct, or request deletion of your account data, please email us at $supportEmail or contact the store at $phone."
+                        )
+                    )
+                }
+
+                HorizontalDivider(color = SbbColors.Slate200)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            IntentUtils.sendEmail(
+                                context = context,
+                                to = supportEmail,
+                                subject = lang.pick("$shopName गोपनीयता अनुरोध", "$shopName Privacy Request"),
+                                lang = lang
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Email, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(lang.pick("ईमेल करें", "Email Us"), maxLines = 1)
+                    }
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = SbbColors.BrandMaroon)
+                    ) {
+                        Text(lang.pick("ठीक है", "Got It"), color = SbbColors.PureWhite)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrivacySectionBlock(title: String, body: String) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = SbbColors.WarmCardBg,
+        border = BorderStroke(1.dp, SbbColors.Slate200),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = SbbColors.BrandMaroon
+            )
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodySmall,
+                color = SbbColors.Slate700
+            )
         }
     }
 }

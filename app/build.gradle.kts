@@ -35,8 +35,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        val resolvedVersionCode = System.getenv("APP_VERSION_CODE")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: 50
-        val resolvedVersionName = System.getenv("APP_VERSION_NAME")?.trim()?.takeIf { it.isNotBlank() } ?: "2.0.0"
+        val resolvedVersionCode = System.getenv("APP_VERSION_CODE")?.trim()?.toIntOrNull()?.takeIf { it > 0 } ?: 51
+        val resolvedVersionName = System.getenv("APP_VERSION_NAME")?.trim()?.takeIf { it.isNotBlank() } ?: "2.0.1"
 
         applicationId = "com.shreebartan.ranjhi.app"
         minSdk = 24

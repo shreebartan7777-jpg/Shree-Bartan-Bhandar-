@@ -104,6 +104,7 @@ fun LoginScreen(
     val shopPhone = shopProfile?.phone?.takeIf { it.isNotBlank() } ?: "+91 78799 97777"
 
     var demoPin by remember { mutableStateOf("") }
+    var privacyOpen by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -573,9 +574,40 @@ fun LoginScreen(
                             color = SbbColors.Slate500
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    TextButton(
+                        onClick = { privacyOpen = true },
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .heightIn(min = 48.dp)
+                            .testTag("login_privacy_policy_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.VerifiedUser,
+                            contentDescription = null,
+                            tint = SbbColors.BrandMaroon,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = lang.pick("गोपनीयता नीति (Privacy Policy)", "Privacy Policy"),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SbbColors.BrandMaroon,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
+    }
+
+    if (privacyOpen) {
+        PrivacyPolicyDialog(
+            shopProfile = shopProfile,
+            lang = lang,
+            onDismiss = { privacyOpen = false }
+        )
     }
 
     // WhatsApp Verification Modal Dialog

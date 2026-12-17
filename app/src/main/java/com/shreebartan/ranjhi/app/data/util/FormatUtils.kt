@@ -7,13 +7,11 @@ import com.shreebartan.ranjhi.app.data.model.HighlightType
 import com.shreebartan.ranjhi.app.data.model.LedgerBillGroup
 import com.shreebartan.ranjhi.app.data.model.LedgerSummary
 import com.shreebartan.ranjhi.app.data.model.LedgerWindowMeta
-import com.shreebartan.ranjhi.app.data.model.PaymentQrConfig
 import com.shreebartan.ranjhi.app.data.model.Product
 import com.shreebartan.ranjhi.app.data.model.ProductHighlight
 import com.shreebartan.ranjhi.app.data.model.ProductPricing
 import com.shreebartan.ranjhi.app.data.model.ProductSizeOptions
 import com.shreebartan.ranjhi.app.data.model.ProductSizeRates
-import com.shreebartan.ranjhi.app.data.model.ShopProfile
 import com.shreebartan.ranjhi.app.data.model.SizeRateEntry
 import com.shreebartan.ranjhi.app.data.model.Transaction
 import kotlinx.serialization.json.Json
@@ -339,9 +337,9 @@ object FormatUtils {
 
         // Single valid URL directly (preserves commas inside Cloudinary transformations!)
         normalizeImageUrl(content)?.let { single ->
-            // Only split if multiple URLs are concatenated inside one string (e.g. "https://a.jpg, https://b.jpg")
+            // Split if multiple URLs are concatenated inside one string (comma, newline, semicolon, pipe, or whitespace before http(s)://)
             val splitMulti = content
-                .split(Regex("[\\n\\r;|]+|,(?=\\s*(?:https?:)?//)"))
+                .split(Regex("[\\n\\r;|]+|(?:,|\\s+)(?=\\s*(?:https?:)?//)"))
                 .mapNotNull { normalizeImageUrl(it) }
             if (splitMulti.size > 1) {
                 out.addAll(splitMulti)
@@ -379,12 +377,15 @@ object FormatUtils {
 
     fun parseProductImages(product: Product): List<String> {
         val list = linkedSetOf<String>()
-        // Keep primary cover photo first if present, then append every photo from multi-image fields
-        product.imageUri?.let { extractUrlsFromString(it, list) }
-        product.imageUrl?.let { extractUrlsFromString(it, list) }
+        // Prefer multi-image fields (image_uris comma-separated list, images, image_urls) first
         extractUrlsFromElement(product.imageUris, list)
         extractUrlsFromElement(product.images, list)
         extractUrlsFromElement(product.imageUrls, list)
+        // Fall back to single cover photo (image_uri / image_url) only when image_uris is empty
+        if (list.isEmpty()) {
+            product.imageUri?.let { extractUrlsFromString(it, list) }
+            product.imageUrl?.let { extractUrlsFromString(it, list) }
+        }
         return list.toList()
     }
 
@@ -440,57 +441,28 @@ object FormatUtils {
 
     private val qrWordBoundaryRegex = Regex("""(^|[\s_\-/().,#])qr($|[\s_\-/().,#])""")
 
-    fun isPaymentQrProduct(product: Product, shopProfile: ShopProfile? = null): Boolean {
+    fun isPaymentQrProduct(product: Product): Boolean {
         val nameLower = product.name.trim().lowercase(Locale.ROOT)
         val catLower = product.category.orEmpty().trim().lowercase(Locale.ROOT)
         val descLower = product.description.orEmpty().trim().lowercase(Locale.ROOT)
         val barcodeLower = product.barcode.orEmpty().trim().lowercase(Locale.ROOT)
         val hay = "$nameLower $catLower $descLower $barcodeLower"
 
-        val matchesQrToken =
-            qrWordBoundaryRegex.containsMatchIn(nameLower) ||
-                qrWordBoundaryRegex.containsMatchIn(catLower) ||
-                qrWordBoundaryRegex.containsMatchIn(barcodeLower) ||
-                hay.contains("__payment_qr__") ||
-                hay.contains("payment_qr") ||
-                hay.contains("payment qr") ||
-                hay.contains("upi_qr") ||
-                hay.contains("upi qr") ||
-                hay.contains("shop_qr") ||
-                hay.contains("qr code") ||
-                hay.contains("qrcode") ||
-                hay.contains("qr_code") ||
-                hay.contains("क्यूआर") ||
-                hay.contains("क्युआर") ||
-                hay.contains("क्\u200Dयूआर")
-
-        if (matchesQrToken) return true
-
-        val shopQrNormalized = normalizeImageUrl(shopProfile?.qrCodeUrl)
-        if (shopQrNormalized != null) {
-            val productImgs = parseProductImages(product)
-            if (productImgs.any { it.equals(shopQrNormalized, ignoreCase = true) }) {
-                return true
-            }
-        }
-        return false
-    }
-
-    fun extractPaymentQrConfig(products: List<Product>, shopProfile: ShopProfile?): PaymentQrConfig {
-        val images = linkedSetOf<String>()
-        normalizeImageUrl(shopProfile?.qrCodeUrl)?.let { images.add(it) }
-        var upiId = shopProfile?.upiId?.trim()?.takeIf { it.contains("@") }
-        products.filter { isPaymentQrProduct(it, shopProfile) }.forEach { qrProd ->
-            parseProductImages(qrProd).forEach { images.add(it) }
-            if (upiId == null) {
-                val match = Regex("[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+").find(qrProd.description.orEmpty())
-                if (match != null) upiId = match.value
-            }
-        }
-        return PaymentQrConfig(
-            images = images.toList(),
-            upiId = upiId ?: "paytm.s3lv4nh@pty"
-        )
+        return qrWordBoundaryRegex.containsMatchIn(nameLower) ||
+            qrWordBoundaryRegex.containsMatchIn(catLower) ||
+            qrWordBoundaryRegex.containsMatchIn(barcodeLower) ||
+            hay.contains("__payment_qr__") ||
+            hay.contains("payment_qr") ||
+            hay.contains("payment qr") ||
+            hay.contains("upi_qr") ||
+            hay.contains("upi qr") ||
+            hay.contains("shop_qr") ||
+            hay.contains("qr code") ||
+            hay.contains("qrcode") ||
+            hay.contains("qr_code") ||
+            hay.contains("क्यूआर") ||
+            hay.contains("क्युआर") ||
+            hay.contains("क्\u200Dयूआर")
     }
 
     private const val MAX_SIZE_BUTTONS = 50
@@ -1110,15 +1082,6 @@ object FormatUtils {
             options = listOf(sizePart),
             shortBadgeText = buildShortCardSizeBadge(sizePart, listOf(sizePart), lang)
         )
-    }
-
-    fun isProductCashOnly(product: Product): Boolean {
-        if (product.cashOnly == true || product.onlyCash == true) return true
-        val desc = product.description.orEmpty()
-        val descLower = desc.lowercase(Locale.ROOT)
-        return cashOnlyTagRegex.containsMatchIn(desc) ||
-            descLower.contains("cash only") ||
-            descLower.contains("केवल नकद")
     }
 
     private val plainTextWarrantyRegex = Regex(

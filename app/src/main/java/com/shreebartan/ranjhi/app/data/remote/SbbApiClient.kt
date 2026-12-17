@@ -201,7 +201,10 @@ class SbbApiClient(
 
     suspend fun fetchProductById(productId: Long): Result<Product?> = withContext(Dispatchers.IO) {
         runCatching {
-            val req = buildRequest("/api/shop/products/$productId").get().build()
+            val req = buildRequest("/api/shop/products/$productId")
+                .header("Cache-Control", "no-cache")
+                .get()
+                .build()
             client.newCall(req).execute().use { res ->
                 if (!res.isSuccessful) error("HTTP ${res.code}")
                 val body = res.body?.string().orEmpty()
