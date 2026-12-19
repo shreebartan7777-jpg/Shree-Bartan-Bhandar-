@@ -482,6 +482,18 @@ object FormatUtils {
         RegexOption.IGNORE_CASE
     )
 
+    private val searchTagsBracketRegex = Regex(
+        """\[\s*(?:tags?|keywords?|search|aliases?|टैग|टैग्स|कीवर्ड)\s*[:=]\s*[^\]]*]""",
+        RegexOption.IGNORE_CASE
+    )
+
+    // Matches hidden search hashtags containing at least one letter (e.g. #गंजी, #भगोना, #patila)
+    // while keeping numeric markings like #1 or #304 and URL anchors intact.
+    private val hiddenHashtagRegex = Regex(
+        """(?:^|(?<=[\s,;(\[]))[ \t]*[,;]*[ \t]*#(?=[^\s#.,;!?()\[\]{}]*[A-Za-z\u0900-\u097F])[^\s#.,;!?()\[\]{}]+""",
+        RegexOption.MULTILINE
+    )
+
     private val numericSizeRangeRegex = Regex(
         """^(?:(?:no\.?|number|num|size|नंबर|नं\.?|साइज)\s*)?(\d+(?:\.\d+)?)\s*(?:[-–—]|to|से)\s*(?:(?:no\.?|number|num|size|नंबर|नं\.?|साइज)\s*)?(\d+(?:\.\d+)?)\s*(.*)$""",
         RegexOption.IGNORE_CASE
@@ -1319,15 +1331,195 @@ object FormatUtils {
         return highlights
     }
 
+    private val catalogUppercaseAcronyms = setOf(
+        "ss", "isi", "led", "lcd", "usb", "ac", "dc", "lpg", "png", "cng",
+        "pfoa", "ptfe", "abs", "hd", "uv", "ro", "iso", "bis", "bpa", "gst",
+        "mrp", "xl", "xxl", "xxxl", "2xl", "3xl", "3d", "2d", "hdpe", "pvc",
+        "cnc", "diy", "hp", "rpm", "ss304", "ss202", "ss316", "430", "304", "202", "316"
+    )
+
+    private val catalogMinorWords = setOf(
+        "of", "for", "with", "and", "or", "in", "on", "to", "by", "at", "from", "the", "a", "an", "per", "vs"
+    )
+
+    private val numericMeasureTokenRegex = Regex(
+        """^(\d+(?:\.\d+)?)(l|ltr|ltrs|ml|kg|g|gm|gms|w|kw|v|hz|mah|cm|mm|in|pc|pcs)$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val wordAndDelimiterRegex = Regex("""([A-Za-z0-9]+)|([^A-Za-z0-9]+)""")
+
+    private fun isAsciiUpperCase(ch: Char): Boolean = ch in 'A'..'Z'
+    private fun isAsciiLowerCase(ch: Char): Boolean = ch in 'a'..'z'
+    private fun isAsciiLetter(ch: Char): Boolean = isAsciiUpperCase(ch) || isAsciiLowerCase(ch)
+
+    private fun formatMeasureToken(num: String, unitRaw: String): String {
+        val unitFormatted = when (unitRaw.lowercase(Locale.ROOT)) {
+            "l" -> "L"
+            "w" -> "W"
+            "v" -> "V"
+            "kw" -> "kW"
+            "hz" -> "Hz"
+            "mah" -> "mAh"
+            "pcs" -> "Pcs"
+            "pc" -> "Pc"
+            else -> unitRaw.lowercase(Locale.ROOT)
+        }
+        return "$num$unitFormatted"
+    }
+
+    private fun formatSingleWordSegment(
+        segment: String,
+        allowMinorLowercase: Boolean
+    ): String {
+        if (segment.isEmpty() || !segment.any { isAsciiLetter(it) }) return segment
+
+        val measureMatch = numericMeasureTokenRegex.matchEntire(segment)
+        if (measureMatch != null) {
+            return formatMeasureToken(measureMatch.groupValues[1], measureMatch.groupValues[2])
+        }
+
+        val lower = segment.lowercase(Locale.ROOT)
+        if (lower in catalogUppercaseAcronyms) {
+            return lower.uppercase(Locale.ROOT)
+        }
+
+        if (allowMinorLowercase && lower in catalogMinorWords) {
+            return lower
+        }
+
+        val hasDigit = segment.any { it.isDigit() }
+        val hasUpper = segment.any { isAsciiUpperCase(it) }
+        val hasLower = segment.any { isAsciiLowerCase(it) }
+        if (hasDigit && hasUpper && !hasLower && segment.length <= 8) {
+            return segment
+        }
+
+        val sb = StringBuilder(lower.length)
+        var capitalized = false
+        for (ch in lower) {
+            if (!capitalized && isAsciiLetter(ch)) {
+                sb.append(ch.uppercaseChar())
+                capitalized = true
+            } else {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    /**
+     * Formats product names, brands, categories, and sub-categories in clean
+     * Amazon/Flipkart-style Title Case while preserving Hindi text, known acronyms
+     * (SS, ISI, LED, PFOA, LPG, etc.), and capacity/wattage units (5L, 500ml, 750W).
+     */
+    fun formatCatalogTitleCase(raw: String?): String {
+        val cleaned = raw?.trim()?.replace(Regex("\\s+"), " ").orEmpty()
+        if (cleaned.isEmpty()) return ""
+
+        val spaceTokens = cleaned.split(' ')
+        return spaceTokens.mapIndexed { tokenIdx, token ->
+            val isFirstWordOverall = tokenIdx == 0
+            val isLastWordOverall = tokenIdx == spaceTokens.lastIndex
+            val matches = wordAndDelimiterRegex.findAll(token).toList()
+            val sb = StringBuilder(token.length)
+            var prevDelimiter = ""
+            matches.forEachIndexed { partIdx, m ->
+                val wordPart = m.groups[1]?.value
+                val delimPart = m.groups[2]?.value
+                if (wordPart != null) {
+                    val isAfterApostrophe = prevDelimiter == "'" || prevDelimiter == "’"
+                    if (isAfterApostrophe) {
+                        sb.append(wordPart.lowercase(Locale.ROOT))
+                    } else {
+                        val isFirstInToken = partIdx == 0 || prevDelimiter in listOf("(", "[", "\"", ":")
+                        val allowMinor = if (prevDelimiter == "-") {
+                            wordPart.lowercase(Locale.ROOT) in catalogMinorWords && partIdx != 0
+                        } else {
+                            !(isFirstWordOverall && isFirstInToken) &&
+                                !(isLastWordOverall && partIdx == matches.lastIndex) &&
+                                prevDelimiter != ":"
+                        }
+                        sb.append(formatSingleWordSegment(wordPart, allowMinorLowercase = allowMinor))
+                    }
+                    prevDelimiter = ""
+                } else if (delimPart != null) {
+                    sb.append(delimPart)
+                    prevDelimiter = delimPart
+                }
+            }
+            sb.toString()
+        }.joinToString(" ")
+    }
+
+    /**
+     * Formats product descriptions into readable Sentence Case per line/sentence
+     * while preserving Hindi text, acronyms, and deliberate mixed-case brand words.
+     */
+    fun formatCatalogSentenceCase(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+
+        return trimmed.lines().joinToString("\n") { line ->
+            val cleanLine = line.trim().replace(Regex(" {2,}"), " ")
+            if (cleanLine.isEmpty()) return@joinToString ""
+
+            val asciiLetters = cleanLine.filter { isAsciiLetter(it) }
+            val allLower = asciiLetters.length >= 2 && asciiLetters.none { isAsciiUpperCase(it) }
+            val allUpper = asciiLetters.length >= 3 && asciiLetters.none { isAsciiLowerCase(it) }
+
+            val normalizedLine = if (allLower || allUpper) {
+                wordAndDelimiterRegex.replace(cleanLine) { m ->
+                    val word = m.groups[1]?.value ?: return@replace m.value
+                    val measureMatch = numericMeasureTokenRegex.matchEntire(word)
+                    when {
+                        measureMatch != null ->
+                            formatMeasureToken(measureMatch.groupValues[1], measureMatch.groupValues[2])
+                        word.lowercase(Locale.ROOT) in catalogUppercaseAcronyms ->
+                            word.uppercase(Locale.ROOT)
+                        else -> word.lowercase(Locale.ROOT)
+                    }
+                }
+            } else {
+                cleanLine
+            }
+
+            val sb = StringBuilder(normalizedLine.length)
+            var capitalizeNext = true
+            for (i in normalizedLine.indices) {
+                val ch = normalizedLine[i]
+                if (capitalizeNext && isAsciiLetter(ch)) {
+                    sb.append(ch.uppercaseChar())
+                    capitalizeNext = false
+                } else {
+                    sb.append(ch)
+                    if (ch == '.' || ch == '!' || ch == '?') {
+                        val prevIsDigit = i > 0 && normalizedLine[i - 1].isDigit()
+                        val nextIsDigit = i + 1 < normalizedLine.length && normalizedLine[i + 1].isDigit()
+                        if (!(ch == '.' && prevIsDigit && nextIsDigit)) {
+                            capitalizeNext = true
+                        }
+                    }
+                }
+            }
+            sb.toString()
+        }
+    }
+
     fun getCleanProductDescription(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
-        return raw
+        val stripped = raw
             .replace(cashOnlyTagRegex, "")
             .replace(Regex("\\[warranty:[^\\]]+]", RegexOption.IGNORE_CASE), "")
             .replace(rateRangeTagRegex, "")
             .replace(sizeRatesTagRegex, "")
             .replace(sizesTagRegex, "")
+            .replace(searchTagsBracketRegex, "")
+            .replace(hiddenHashtagRegex, "")
+            .lines()
+            .joinToString("\n") { it.trim().replace(Regex(" {2,}"), " ") }
             .replace(Regex("\\n{3,}"), "\n\n")
             .trim()
+        return formatCatalogSentenceCase(stripped)
     }
 }

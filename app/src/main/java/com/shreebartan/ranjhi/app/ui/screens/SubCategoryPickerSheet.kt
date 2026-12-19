@@ -91,8 +91,8 @@ internal fun SubCategoryPickerSheet(
                     false
                 } else {
                     val rawLower = item.displayRaw.lowercase(Locale.ROOT)
-                    val hiLower = BilingualCatalog.localizeCatalogText(item.displayRaw, AppLanguage.HI).lowercase(Locale.ROOT)
-                    val enLower = BilingualCatalog.localizeCatalogText(item.displayRaw, AppLanguage.EN).lowercase(Locale.ROOT)
+                    val hiLower = BilingualCatalog.translateForSearch(item.displayRaw, AppLanguage.HI).lowercase(Locale.ROOT)
+                    val enLower = BilingualCatalog.translateForSearch(item.displayRaw, AppLanguage.EN).lowercase(Locale.ROOT)
                     rawLower.contains(q) || hiLower.contains(q) || enLower.contains(q)
                 }
             }

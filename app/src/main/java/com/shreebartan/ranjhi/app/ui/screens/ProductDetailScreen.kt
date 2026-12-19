@@ -148,13 +148,24 @@ fun ProductDetailScreen(
         FormatUtils.formatSellingUnitDisplay(sizeOptions?.packUnit, lang)
     }
     val sizeRates = remember(product) { FormatUtils.parseProductSizeRates(product) }
-    val warranty = remember(product, lang) { FormatUtils.getProductWarranty(product, lang) }
+    val warranty = remember(product, lang) {
+        FormatUtils.getProductWarranty(product, lang)?.let { BilingualCatalog.localizeCatalogText(it, lang) }
+    }
     val highlights = remember(product, lang) { FormatUtils.extractProductHighlights(product, lang) }
-    val cleanDescription = remember(product) { FormatUtils.getCleanProductDescription(product.description) }
+    val cleanDescription = remember(product, lang) {
+        val cleaned = FormatUtils.getCleanProductDescription(product.description)
+        if (cleaned.isEmpty()) "" else BilingualCatalog.localizeDescriptionText(cleaned, lang)
+    }
     val similarProducts = remember(product, allProducts) {
         BilingualCatalog.getSimilarProducts(product, allProducts, limit = 8)
     }
     val localizedName = remember(product, lang) { BilingualCatalog.localizeCatalogText(product.name, lang) }
+    val localizedBrand = remember(product.brand, lang) {
+        product.brand?.trim()?.takeIf { it.isNotEmpty() }?.let { BilingualCatalog.localizeCatalogText(it, lang) }
+    }
+    val localizedMetal = remember(product.metalType, lang) {
+        product.metalType?.trim()?.takeIf { it.isNotEmpty() }?.let { BilingualCatalog.localizeCatalogText(it, lang) }
+    }
     val localizedCategory = remember(product, lang) {
         BilingualCatalog.localizeCatalogText(product.category ?: "अन्य बर्तन", lang)
     }
@@ -188,35 +199,39 @@ fun ProductDetailScreen(
                 if (chosenExactRate != null && !chosenSize.isNullOrBlank()) {
                     append(lang.pick("नमस्ते $shopName!\n", "Hello $shopName!\n"))
                     append(lang.pick("मुझे इस बर्तन के बारे में जानकारी चाहिए:\n", "I would like to enquire about this item:\n"))
-                    append("• ${product.name}\n")
+                    append("• $localizedName\n")
+                    if (!localizedBrand.isNullOrBlank()) append("• ${lang.pick("ब्रांड", "Brand")}: $localizedBrand\n")
                     append("• ${lang.pick("चुना हुआ साइज", "Selected Size")}: $chosenSize\n")
                     if (!sizeOptions?.packUnit.isNullOrBlank()) {
                         append("• ${lang.pick("पैक / इकाई", "Pack / Unit")}: ${sizeOptions?.packUnit}\n")
                     }
-                    if (!product.metalType.isNullOrBlank()) append("• ${lang.pick("धातु", "Metal")}: ${product.metalType}\n")
+                    if (!localizedMetal.isNullOrBlank()) append("• ${lang.pick("धातु", "Metal")}: $localizedMetal\n")
                     val unitRateText = FormatUtils.formatPriceWithUnit(FormatUtils.formatINR(chosenExactRate), sizeOptions?.packUnit, lang)
                     append("• ${lang.pick("कीमत", "Price")}: $unitRateText\n")
                 } else if (pricing.isApproxRange || pricing.isContactForPrice) {
                     if (!chosenSize.isNullOrBlank()) {
                         append(
                             lang.pick(
-                                "नमस्ते, मुझे ${product.name} — साइज: $chosenSize का आज का रेट जानना है।\n",
-                                "Hello, I would like to enquire about today's rate for ${product.name} — Size: $chosenSize.\n"
+                                "नमस्ते, मुझे $localizedName — साइज: $chosenSize का आज का रेट जानना है।\n",
+                                "Hello, I would like to enquire about today's rate for $localizedName — Size: $chosenSize.\n"
                             )
                         )
                     } else {
                         append(
                             lang.pick(
-                                "नमस्ते, मुझे ${product.name} का आज का रेट जानना है।\n",
-                                "Hello, I would like to enquire about today's rate for ${product.name}.\n"
+                                "नमस्ते, मुझे $localizedName का आज का रेट जानना है।\n",
+                                "Hello, I would like to enquire about today's rate for $localizedName.\n"
                             )
                         )
+                    }
+                    if (!localizedBrand.isNullOrBlank()) {
+                        append("• ${lang.pick("ब्रांड", "Brand")}: $localizedBrand\n")
                     }
                     if (!sellingUnitLabel.isNullOrBlank()) {
                         append("• ${lang.pick("पैक / इकाई", "Pack / Unit")}: $sellingUnitLabel\n")
                     }
-                    if (!product.metalType.isNullOrBlank()) {
-                        append("• ${lang.pick("धातु", "Metal")}: ${product.metalType}\n")
+                    if (!localizedMetal.isNullOrBlank()) {
+                        append("• ${lang.pick("धातु", "Metal")}: $localizedMetal\n")
                     }
                     if (pricing.isApproxRange) {
                         val rangeWithUnit = FormatUtils.formatPriceWithUnit(
@@ -231,7 +246,8 @@ fun ProductDetailScreen(
                 } else {
                     append(lang.pick("नमस्ते $shopName!\n", "Hello $shopName!\n"))
                     append(lang.pick("मुझे इस बर्तन के बारे में जानकारी चाहिए:\n", "I would like to enquire about this item:\n"))
-                    append("• ${product.name}\n")
+                    append("• $localizedName\n")
+                    if (!localizedBrand.isNullOrBlank()) append("• ${lang.pick("ब्रांड", "Brand")}: $localizedBrand\n")
                     if (!chosenSize.isNullOrBlank()) {
                         append("• ${lang.pick("साइज", "Size")}: $chosenSize\n")
                     } else if (!sizeOptions?.rawSizePart.isNullOrBlank()) {
@@ -240,7 +256,7 @@ fun ProductDetailScreen(
                     if (!sellingUnitLabel.isNullOrBlank()) {
                         append("• ${lang.pick("पैक / इकाई", "Pack / Unit")}: $sellingUnitLabel\n")
                     }
-                    if (!product.metalType.isNullOrBlank()) append("• ${lang.pick("धातु", "Metal")}: ${product.metalType}\n")
+                    if (!localizedMetal.isNullOrBlank()) append("• ${lang.pick("धातु", "Metal")}: $localizedMetal\n")
                     if (pricing.sellingPrice > 0) {
                         val unitRateText = FormatUtils.formatPriceWithUnit(
                             FormatUtils.formatINR(pricing.sellingPrice),
@@ -732,6 +748,16 @@ fun ProductDetailScreen(
                             }
                         }
 
+                        if (!localizedBrand.isNullOrBlank()) {
+                            Text(
+                                text = localizedBrand,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = SbbColors.BrandMaroon
+                            )
+                        }
+
                         Text(
                             text = localizedName,
                             style = MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp),
@@ -1219,18 +1245,25 @@ fun ProductDetailScreen(
 
             // Technical Specifications
             val specs = listOfNotNull(
-                product.metalType?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                localizedBrand?.let {
+                    Triple(
+                        Icons.Rounded.Storefront,
+                        lang.pick("ब्रांड", "Brand"),
+                        it
+                    )
+                },
+                localizedMetal?.let {
                     Triple(
                         Icons.Rounded.WorkspacePremium,
                         lang.pick("धातु / मटेरियल", "Metal / Material"),
-                        BilingualCatalog.localizeCatalogText(it, lang)
+                        it
                     )
                 },
                 sizeOptions?.rawSizePart?.takeIf { it.isNotBlank() }?.let {
                     Triple(
                         Icons.Rounded.Straighten,
                         lang.pick("साइज़ / क्षमता", "Size / Capacity"),
-                        it
+                        BilingualCatalog.localizeCatalogText(it, lang)
                     )
                 },
                 sellingUnitLabel?.takeIf { it.isNotBlank() }?.let {

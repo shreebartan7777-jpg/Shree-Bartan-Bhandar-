@@ -316,6 +316,7 @@ object PdfStatementGenerator {
                 val amountText = "$sign ${FormatUtils.formatINR(tx.totalAmount)}"
                 val dateText = fitText(FormatUtils.formatHindiDate(tx.date, lang), txDatePaint, dateMaxWidth)
                 val rawDesc = tx.itemDescription?.trim()?.takeIf { it.isNotBlank() }
+                    ?.let { BilingualCatalog.localizeTransactionText(it, lang) }
                     ?: FormatUtils.getTransactionTypeLabel(normalizedType, lang)
                 val descLines = wrapText(rawDesc, txDescPaint, midMaxWidth, maxLines = 2)
 
@@ -324,11 +325,13 @@ object PdfStatementGenerator {
                 val qtyText = if (qtyVal != null && qtyVal > 0.0 && normalizedType != "PAYMENT_DEPOSIT") {
                     val qStr = FormatUtils.formatQuantity(qtyVal)
                     val unitStr = tx.unitType?.trim()?.takeIf { it.isNotBlank() }
+                        ?.let { BilingualCatalog.localizeCatalogText(it, lang) }
                     val unitPart = if (unitStr != null) "$qStr $unitStr" else "${lang.pick("मात्रा", "Qty")}: $qStr"
                     val ratePart = tx.unitPrice?.takeIf { it > 0.0 }?.let { " × ${FormatUtils.formatINR(it)}" }.orEmpty()
                     "$unitPart$ratePart"
                 } else null
                 val noteText = tx.notes?.trim()?.takeIf { it.isNotBlank() }
+                    ?.let { BilingualCatalog.localizeTransactionText(it, lang) }
                 val rawMeta = listOfNotNull(qtyText, noteText).joinToString("  •  ").takeIf { it.isNotBlank() }
                 val metaLine = rawMeta?.let { fitText(it, txMetaPaint, midMaxWidth) }
 

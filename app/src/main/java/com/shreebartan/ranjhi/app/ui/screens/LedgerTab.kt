@@ -104,6 +104,7 @@ import com.shreebartan.ranjhi.app.data.model.AppLanguage
 import com.shreebartan.ranjhi.app.data.model.LedgerBillGroup
 import com.shreebartan.ranjhi.app.data.model.LedgerFilterType
 import com.shreebartan.ranjhi.app.data.model.Transaction
+import com.shreebartan.ranjhi.app.data.util.BilingualCatalog
 import com.shreebartan.ranjhi.app.data.util.FormatUtils
 import com.shreebartan.ranjhi.app.ui.components.BrandNameText
 import com.shreebartan.ranjhi.app.ui.components.SbbProductImage
@@ -188,8 +189,14 @@ fun LedgerTab(
                     append(FormatUtils.formatHindiDate(bill.date, lang)).append(' ')
                     append(bill.totalAmount).append(' ')
                     bill.items.forEach {
-                        append(it.itemDescription.orEmpty()).append(' ')
-                        append(it.notes.orEmpty()).append(' ')
+                        val rawDesc = it.itemDescription.orEmpty()
+                        val rawNotes = it.notes.orEmpty()
+                        append(rawDesc).append(' ')
+                        append(BilingualCatalog.translateForSearch(rawDesc, AppLanguage.HI)).append(' ')
+                        append(BilingualCatalog.translateForSearch(rawDesc, AppLanguage.EN)).append(' ')
+                        append(rawNotes).append(' ')
+                        append(BilingualCatalog.translateForSearch(rawNotes, AppLanguage.HI)).append(' ')
+                        append(BilingualCatalog.translateForSearch(rawNotes, AppLanguage.EN)).append(' ')
                     }
                 }.lowercase(Locale.ROOT)
                 haystack.contains(q)
@@ -1460,7 +1467,9 @@ private fun LedgerBillCard(
             "$typeLabel (${bill.items.size} items)"
         )
     } else {
-        firstItem?.itemDescription?.takeIf { it.isNotBlank() } ?: typeLabel
+        firstItem?.itemDescription?.takeIf { it.isNotBlank() }
+            ?.let { BilingualCatalog.localizeTransactionText(it, lang) }
+            ?: typeLabel
     }
 
     Surface(
@@ -1625,8 +1634,11 @@ private fun LedgerBillCard(
                                     verticalAlignment = Alignment.Top
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
+                                        val itemTitle = item.itemDescription?.takeIf { it.isNotBlank() }
+                                            ?.let { BilingualCatalog.localizeTransactionText(it, lang) }
+                                            ?: FormatUtils.getTransactionTypeLabel(item.type, lang)
                                         Text(
-                                            text = "${idx + 1}. ${item.itemDescription?.takeIf { it.isNotBlank() } ?: FormatUtils.getTransactionTypeLabel(item.type, lang)}",
+                                            text = "${idx + 1}. $itemTitle",
                                             style = MaterialTheme.typography.bodyMedium.copy(
                                                 fontSize = 13.5.sp,
                                                 fontWeight = FontWeight.SemiBold
@@ -1660,14 +1672,18 @@ private fun TransactionMetaLine(tx: Transaction, lang: AppLanguage) {
     val qtyVal = tx.quantityDouble ?: tx.quantity
     val qtyRateParts = buildList {
         if (qtyVal != null && qtyVal > 0) {
-            val unit = tx.unitType?.takeIf { it.isNotBlank() } ?: lang.pick("पीस", "pcs")
+            val unit = tx.unitType?.takeIf { it.isNotBlank() }
+                ?.let { BilingualCatalog.localizeCatalogText(it, lang) }
+                ?: lang.pick("पीस", "pcs")
             add("${lang.pick("मात्रा", "Qty")}: ${FormatUtils.formatQuantity(qtyVal)} $unit")
         }
         if (tx.unitPrice != null && tx.unitPrice > 0) {
             add("${lang.pick("दर", "Rate")}: ${FormatUtils.formatINR(tx.unitPrice)}")
         }
     }
-    val notesText = tx.notes?.trim().orEmpty()
+    val notesText = tx.notes?.trim()?.takeIf { it.isNotEmpty() }
+        ?.let { BilingualCatalog.localizeTransactionText(it, lang) }
+        .orEmpty()
 
     if (qtyRateParts.isNotEmpty() && notesText.isNotEmpty() && notesText.length <= 24) {
         Text(

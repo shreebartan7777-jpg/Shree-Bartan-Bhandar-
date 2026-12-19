@@ -171,7 +171,9 @@ data class AppUiState(
                 transactions.take(5).forEach { tx ->
                     val typeLabel = FormatUtils.getTransactionTypeLabel(tx.type, language)
                     val amt = FormatUtils.formatINR(tx.totalAmount)
-                    val desc = tx.itemDescription?.takeIf { it.isNotBlank() } ?: typeLabel
+                    val desc = tx.itemDescription?.takeIf { it.isNotBlank() }
+                        ?.let { com.shreebartan.ranjhi.app.data.util.BilingualCatalog.localizeTransactionText(it, language) }
+                        ?: typeLabel
                     list.add(
                         AppNotification(
                             id = "tx_notif_${tx.id}",

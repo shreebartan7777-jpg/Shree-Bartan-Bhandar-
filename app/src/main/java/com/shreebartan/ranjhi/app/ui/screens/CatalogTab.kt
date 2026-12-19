@@ -1,5 +1,11 @@
 package com.shreebartan.ranjhi.app.ui.screens
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -34,6 +40,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Search
@@ -70,6 +77,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -126,11 +134,58 @@ fun CatalogTab(
     onUnlockHiddenLedger: () -> Unit
 ) {
     val lang = state.language
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var sortMenuOpen by remember { mutableStateOf(false) }
     var mainCategoryMenuOpen by remember { mutableStateOf(false) }
     var subCategorySheetOpen by remember { mutableStateOf(false) }
     var shuffleClicks by remember { mutableIntStateOf(0) }
+
+    val voiceSearchLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotBlank()) {
+                val cleanedQuery = BilingualCatalog.cleanVoiceSearchQuery(spoken)
+                if (cleanedQuery.isNotBlank()) {
+                    onSearchChange(cleanedQuery)
+                }
+            }
+        }
+    }
+
+    val launchVoiceSearch: () -> Unit = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            val speechLocale = if (lang == AppLanguage.HI) "hi-IN" else "en-IN"
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLocale)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechLocale)
+            putExtra(
+                RecognizerIntent.EXTRA_PROMPT,
+                lang.pick(
+                    "बोलकर बर्तन खोजें (जैसे: पीतल का लोटा, भगौना)",
+                    "Speak to search utensils (e.g. Cooker, Brass Lota)"
+                )
+            )
+        }
+        runCatching {
+            voiceSearchLauncher.launch(intent)
+        }.onFailure {
+            Toast.makeText(
+                context,
+                lang.pick(
+                    "इस फ़ोन में वॉइस सर्च उपलब्ध नहीं है",
+                    "Voice search is not available on this device"
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
     val shuffleRotation by animateFloatAsState(
         targetValue = shuffleClicks * 180f,
         animationSpec = tween(durationMillis = 320),
@@ -238,7 +293,16 @@ fun CatalogTab(
         state.catalogSort,
         state.catalogSeed
     ) {
-        val q = state.catalogSearch.trim().lowercase(Locale.ROOT)
+        val qRaw = state.catalogSearch.trim().lowercase(Locale.ROOT)
+        val q = qRaw.trimStart('#').trim()
+        val queryTokens = if (q.isEmpty()) emptyList() else {
+            q.split(Regex("\\s+"))
+                .map { it.trimStart('#') }
+                .filter { it.isNotBlank() }
+        }
+        val queryVariantGroups = if (queryTokens.isEmpty()) emptyList() else {
+            queryTokens.map { tok -> BilingualCatalog.expandSearchVariants(tok) }
+        }
         val filtered = metalScopedProducts.filter { p ->
             val matchCat = selectedCatCanonical == ALL_CATEGORY_KEY ||
                 BilingualCatalog.canonicalFilterKey(p.category) == selectedCatCanonical
@@ -246,18 +310,24 @@ fun CatalogTab(
             val matchSearch = if (q.isEmpty()) true else {
                 val hay = listOfNotNull(
                     p.name,
+                    p.brand,
                     p.category,
                     p.metalType,
                     p.sizeSpec,
                     p.description,
-                    BilingualCatalog.localizeCatalogText(p.name, AppLanguage.EN),
-                    BilingualCatalog.localizeCatalogText(p.name, AppLanguage.HI),
-                    p.category?.let { BilingualCatalog.localizeCatalogText(it, AppLanguage.EN) },
-                    p.category?.let { BilingualCatalog.localizeCatalogText(it, AppLanguage.HI) },
-                    p.metalType?.let { BilingualCatalog.localizeCatalogText(it, AppLanguage.EN) },
-                    p.metalType?.let { BilingualCatalog.localizeCatalogText(it, AppLanguage.HI) }
+                    p.description?.replace('#', ' '),
+                    BilingualCatalog.translateForSearch(p.name, AppLanguage.EN),
+                    BilingualCatalog.translateForSearch(p.name, AppLanguage.HI),
+                    p.brand?.let { BilingualCatalog.translateForSearch(it, AppLanguage.EN) },
+                    p.brand?.let { BilingualCatalog.translateForSearch(it, AppLanguage.HI) },
+                    p.category?.let { BilingualCatalog.translateForSearch(it, AppLanguage.EN) },
+                    p.category?.let { BilingualCatalog.translateForSearch(it, AppLanguage.HI) },
+                    p.metalType?.let { BilingualCatalog.translateForSearch(it, AppLanguage.EN) },
+                    p.metalType?.let { BilingualCatalog.translateForSearch(it, AppLanguage.HI) }
                 ).joinToString(" ").lowercase(Locale.ROOT)
-                hay.contains(q)
+                hay.contains(q) || hay.contains(qRaw) || queryVariantGroups.all { variants ->
+                    variants.any { v -> hay.contains(v) }
+                }
             }
             matchCat && matchFav && matchSearch
         }
@@ -472,9 +542,24 @@ fun CatalogTab(
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = SbbColors.BrandMaroon) },
                     trailingIcon = {
-                        if (state.catalogSearch.isNotEmpty()) {
-                            IconButton(onClick = { onSearchChange("") }) {
-                                Icon(Icons.Rounded.Close, contentDescription = lang.pick("साफ करें", "Clear"))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (state.catalogSearch.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { onSearchChange("") },
+                                    modifier = Modifier.testTag("catalog_search_clear_btn")
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = lang.pick("साफ करें", "Clear"))
+                                }
+                            }
+                            IconButton(
+                                onClick = launchVoiceSearch,
+                                modifier = Modifier.testTag("catalog_voice_search_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Mic,
+                                    contentDescription = lang.pick("बोलकर खोजें", "Voice search"),
+                                    tint = SbbColors.BrandMaroon
+                                )
                             }
                         }
                     },
@@ -970,7 +1055,7 @@ fun CatalogTab(
                                         SbbProductImage(
                                             url = imgs.firstOrNull(),
                                             fallbackUrls = imgs.drop(1),
-                                            contentDescription = product.name,
+                                            contentDescription = BilingualCatalog.localizeCatalogText(product.name, lang),
                                             contentScale = ContentScale.Fit,
                                             useThumbnail = true,
                                             thumbnailWidthPx = 300,

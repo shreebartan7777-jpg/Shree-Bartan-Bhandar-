@@ -70,6 +70,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -292,6 +293,43 @@ private fun SbbRootApp(
     }
 
     val resolvedShopName = FormatUtils.resolveShopDisplayName(state.shopProfile?.shopName, lang)
+    val selectedProduct = state.selectedProduct
+    val showBottomNav = state.isLoggedIn && state.catalogEnabled && !state.isLedgerConcealed
+    val activeTab = when {
+        !state.isLoggedIn -> ActiveTab.CATALOG
+        state.isLedgerConcealed -> ActiveTab.CATALOG
+        !state.catalogEnabled -> ActiveTab.LEDGER
+        else -> state.activeTab
+    }
+
+    var lastBackPressMs by remember { mutableLongStateOf(0L) }
+    var exitToast by remember { mutableStateOf<Toast?>(null) }
+
+    LaunchedEffect(activeTab, selectedProduct, state.isLoggedIn, state.guestMode, state.isAppLocked) {
+        lastBackPressMs = 0L
+    }
+
+    val shouldConfirmExit = state.hydrated &&
+        state.activeModal == null &&
+        selectedProduct == null &&
+        !(state.isLoggedIn && !state.isAppLocked && showBottomNav && activeTab == ActiveTab.CATALOG)
+
+    BackHandler(enabled = shouldConfirmExit) {
+        val now = System.currentTimeMillis()
+        if (now - lastBackPressMs <= 2_000L) {
+            exitToast?.cancel()
+            exitToast = null
+            activity.finish()
+        } else {
+            lastBackPressMs = now
+            exitToast?.cancel()
+            exitToast = Toast.makeText(
+                context,
+                lang.pick("बाहर जाने के लिए फिर बैक करें", "Press back again to exit"),
+                Toast.LENGTH_SHORT
+            ).also { it.show() }
+        }
+    }
 
     // 1. Hydration Splash
     if (!state.hydrated) {
@@ -408,15 +446,6 @@ private fun SbbRootApp(
     }
 
     // 4. Main Shell (Ledger + Catalog) with keyed Product Detail Overlay to preserve catalog scroll & paging state
-    val selectedProduct = state.selectedProduct
-    val showBottomNav = state.isLoggedIn && state.catalogEnabled && !state.isLedgerConcealed
-    val activeTab = when {
-        !state.isLoggedIn -> ActiveTab.CATALOG
-        state.isLedgerConcealed -> ActiveTab.CATALOG
-        !state.catalogEnabled -> ActiveTab.LEDGER
-        else -> state.activeTab
-    }
-
     BackHandler(enabled = selectedProduct == null && showBottomNav && activeTab == ActiveTab.CATALOG) {
         viewModel.setActiveTab(ActiveTab.LEDGER)
     }

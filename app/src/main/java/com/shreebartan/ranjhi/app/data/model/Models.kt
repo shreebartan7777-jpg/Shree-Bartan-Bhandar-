@@ -115,7 +115,8 @@ data class Product(
     @SerialName("image_url") val imageUrl: String? = null,
     val warranty: String? = null,
     @SerialName("warranty_period") val warrantyPeriod: String? = null,
-    @SerialName("warranty_info") val warrantyInfo: String? = null
+    @SerialName("warranty_info") val warrantyInfo: String? = null,
+    val brand: String? = null
 )
 
 @Serializable

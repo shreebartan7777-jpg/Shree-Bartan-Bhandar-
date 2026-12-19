@@ -11,9 +11,12 @@ on:
         required: false
         default: ""
       version_name:
-        description: "Optional versionName override (default: 2.0.0)"
+        description: "Optional versionName override (leave blank for auto-increment)"
         required: false
-        default: "2.0.0"
+        default: ""
+
+permissions:
+  contents: write
 
 jobs:
   build-release:
@@ -23,6 +26,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 21 (Temurin)
         uses: actions/setup-java@v4
@@ -92,11 +97,24 @@ jobs:
           else
             RESOLVED_CODE=$((50 + GITHUB_RUN_NUMBER))
           fi
+
           if [ -n "$INPUT_NAME" ]; then
             RESOLVED_NAME="$INPUT_NAME"
           else
-            RESOLVED_NAME="2.0.0"
+            git fetch --tags --quiet || true
+            LATEST_TAG=$(git tag -l 'v[0-9]*.[0-9]*.[0-9]*' | sort -V | tail -n 1)
+            if [ -n "$LATEST_TAG" ]; then
+              BASE_VER="${LATEST_TAG#v}"
+            else
+              BASE_VER="2.0.7"
+            fi
+            MAJOR=$(echo "$BASE_VER" | cut -d. -f1)
+            MINOR=$(echo "$BASE_VER" | cut -d. -f2)
+            PATCH=$(echo "$BASE_VER" | cut -d. -f3)
+            NEXT_PATCH=$((PATCH + 1))
+            RESOLVED_NAME="${MAJOR}.${MINOR}.${NEXT_PATCH}"
           fi
+
           echo "APP_VERSION_CODE=${RESOLVED_CODE}" >> "$GITHUB_ENV"
           echo "APP_VERSION_NAME=${RESOLVED_NAME}" >> "$GITHUB_ENV"
           echo "Building versionName=${RESOLVED_NAME}, versionCode=${RESOLVED_CODE}"
@@ -148,6 +166,18 @@ jobs:
           mkdir -p release-artifacts
           cp "$APK_PATH" "release-artifacts/shree-bartan-v${APP_VERSION_NAME}-c${APP_VERSION_CODE}-release.apk"
           cp "$AAB_PATH" "release-artifacts/shree-bartan-v${APP_VERSION_NAME}-c${APP_VERSION_CODE}-release.aab"
+
+      - name: Tag version for next auto-increment
+        run: |
+          TAG_NAME="v${APP_VERSION_NAME}"
+          if git rev-parse -q --verify "refs/tags/${TAG_NAME}" >/dev/null; then
+            echo "Tag ${TAG_NAME} already exists; skipping tag push."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "${TAG_NAME}" -m "Release ${TAG_NAME} (versionCode ${APP_VERSION_CODE})"
+            git push origin "${TAG_NAME}" || echo "::warning::Unable to push tag ${TAG_NAME}. Check repository workflow permissions."
+          fi
 
       - name: Upload Signed Release APK & AAB
         uses: actions/upload-artifact@v4
